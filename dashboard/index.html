@@ -43,16 +43,12 @@
       <section class="formulir formulir--daftar" aria-labelledby="judul-daftar">
         <form id="formDaftar" novalidate>
           <h1 id="judul-daftar">Buat akun</h1>
-          <p class="lead">Untuk pengurus yang memantau presensi. Kode akses didapat dari ketua atau sekretaris organisasi.</p>
+          <p class="lead">Pakai NIM yang terdaftar di kartu presensimu. Nama akun diambil otomatis dari data kartu. Kode akses didapat dari Owner.</p>
 
           <div class="isian">
-            <label for="daftarNama">Nama lengkap</label>
-            <input id="daftarNama" name="nama" type="text" autocomplete="name" maxlength="60" required>
-          </div>
-          <div class="isian">
-            <label for="daftarUsername">Username</label>
-            <input id="daftarUsername" name="username" type="text" autocomplete="username" autocapitalize="none" spellcheck="false" maxlength="30" required aria-describedby="bantuUsername">
-            <span class="bantuan" id="bantuUsername">Huruf kecil, angka, titik, garis bawah, atau strip.</span>
+            <label for="daftarNim">NIM</label>
+            <input id="daftarNim" name="nim" type="text" inputmode="numeric" autocomplete="username" autocapitalize="none" spellcheck="false" maxlength="30" required aria-describedby="bantuNim">
+            <span class="bantuan" id="bantuNim">Harus sama dengan NIM di kartu. NIM ini dipakai untuk masuk.</span>
           </div>
           <div class="isian">
             <label for="daftarSandi">Kata sandi</label>
@@ -77,10 +73,10 @@
       <section class="formulir formulir--masuk" aria-labelledby="judul-masuk">
         <form id="formMasuk" novalidate>
           <h1 id="judul-masuk">Masuk</h1>
-          <p class="lead">Lihat siapa saja yang sudah menempelkan kartu hari ini.</p>
+          <p class="lead">Lihat status dan riwayat presensi kartumu.</p>
 
           <div class="isian">
-            <label for="masukUsername">Username</label>
+            <label for="masukUsername">NIM</label>
             <input id="masukUsername" name="username" type="text" autocomplete="username" autocapitalize="none" spellcheck="false" required>
           </div>
           <div class="isian">
@@ -106,14 +102,14 @@
           <div class="overlay-panel overlay-kiri">
             <div class="ubin-isi">
               <h2>Sudah punya akun?</h2>
-              <p>Masuk untuk memantau presensi anggota secara langsung.</p>
+              <p>Masuk dengan NIM untuk melihat riwayat presensimu.</p>
               <button class="tombol tombol--kaca kaca kaca--gelap" type="button" data-ke="masuk">Masuk</button>
             </div>
           </div>
           <div class="overlay-panel overlay-kanan">
             <div class="ubin-isi">
               <h2>Belum punya akun?</h2>
-              <p>Buat akun pengurus dengan kode akses dari organisasi.</p>
+              <p>Buat akun dengan NIM yang terdaftar di kartu presensimu.</p>
               <button class="tombol tombol--kaca kaca kaca--gelap" type="button" data-ke="daftar">Buat akun</button>
             </div>
           </div>
@@ -123,7 +119,7 @@
     </div>
 
     <p class="catatan-demo" id="catatanDemo" hidden>
-      Mode demo aktif karena API_URL di config.js belum diisi. Masuk dengan username dan kata sandi apa saja. Kode akses demo: DEMO.
+      Mode demo aktif karena API_URL di config.js belum diisi. Masuk dengan NIM dan kata sandi apa saja. Kode akses demo: DEMO.
     </p>
   </main>
 

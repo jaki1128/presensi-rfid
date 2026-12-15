@@ -1,5 +1,9 @@
 // =====================================================================
-// GOOGLE APPS SCRIPT - SISTEM PRESENSI RFID (VERSI 2.3)
+// GOOGLE APPS SCRIPT - SISTEM PRESENSI RFID (VERSI 2.4)
+//
+// Akun dari kartu (v2.4): daftar akun memakai NIM yang ada di Data_Kartu.
+// Nama diambil otomatis dari Data_Kartu dan NIM menjadi username untuk login.
+// Pengguna hanya menerima data kartunya sendiri; Owner menerima semua data.
 //
 // Peran akun web (v2.3): kolom G "Peran" di sheet Pengguna berisi Owner atau
 // Pengguna. Pengguna hanya bisa melihat. Owner juga bisa mereset presensi
@@ -15,7 +19,7 @@
 //   Log_Akses  : A No | B Tanggal | C Waktu | D UID | E Nama | F Role |
 //                G NIM | H Keterangan | I Siklus | J Sumber
 //   Pengguna   : A Username | B Nama | C Hash | D Salt | E Dibuat |
-//                F Login Terakhir | G Peran (Owner / Pengguna)
+//                F Login Terakhir | G Peran (Owner / Pengguna) | H NIM
 //
 // doPost menerima 2 jenis kiriman:
 //   1. Dari ESP32  : {"uid":"...","mode":"MASUK","siklus":1, ...}
@@ -357,9 +361,10 @@ function sheetPengguna() {
   if (!sheet) {
     sheet = ss.insertSheet(SHEET_PENGGUNA);
     sheet.getRange("A:D").setNumberFormat("@");
-    sheet.appendRow(["Username", "Nama", "Hash", "Salt", "Dibuat", "Login Terakhir", "Peran"]);
-  } else if (!String(sheet.getRange(1, 7).getValue() || "").trim()) {
-    sheet.getRange(1, 7).setValue("Peran");
+    sheet.appendRow(["Username", "Nama", "Hash", "Salt", "Dibuat", "Login Terakhir", "Peran", "NIM"]);
+  } else {
+    if (!String(sheet.getRange(1, 7).getValue() || "").trim()) sheet.getRange(1, 7).setValue("Peran");
+    if (!String(sheet.getRange(1, 8).getValue() || "").trim()) sheet.getRange(1, 8).setValue("NIM");
   }
   return sheet;
 }
@@ -377,13 +382,35 @@ function hashPassword(password, salt) {
 function cariPengguna(sheet, username) {
   const rows = sheet.getDataRange().getValues();
   for (let i = 1; i < rows.length; i++) {
-    if (String(rows[i][0]).toLowerCase() === username) {
+    if (String(rows[i][0]).replace(/^'/, "").trim().toLowerCase() === username) {
       return {
         baris: i + 1,
         nama: String(rows[i][1]),
         hash: String(rows[i][2]),
         salt: String(rows[i][3]),
-        peran: normalPeran(rows[i][6])
+        peran: normalPeran(rows[i][6]),
+        nim: normalNIM(rows[i][7])
+      };
+    }
+  }
+  return null;
+}
+
+// NIM dibandingkan sebagai teks: tanpa spasi, tanpa tanda kutip di depan
+function normalNIM(nilai) {
+  return String(nilai == null ? "" : nilai).replace(/^'/, "").replace(/\s/g, "").toLowerCase();
+}
+
+// Cari anggota di Data_Kartu berdasarkan NIM (kolom E)
+function cariKartuNIM(nim) {
+  const sheet = SpreadsheetApp.getActiveSpreadsheet().getSheetByName(SHEET_KARTU);
+  if (!sheet || !nim) return null;
+  const rows = sheet.getDataRange().getDisplayValues();
+  for (let i = 1; i < rows.length; i++) {
+    if (normalUID(rows[i][1]) && normalNIM(rows[i][4]) === nim) {
+      return {
+        nama: String(rows[i][2] || "").trim(),
+        aktif: String(rows[i][5] || "").toLowerCase().trim() === "aktif"
       };
     }
   }
@@ -401,8 +428,8 @@ function daftarAkun(data) {
   const kodeAkses = props.getProperty("KODE_AKSES") || "";
   const kodeOwner = props.getProperty("KODE_OWNER") || "";
   const kodeMasuk = String(data.kodeAkses || "").trim();
-  const username = String(data.username || "").trim().toLowerCase();
-  const nama = String(data.nama || "").trim();
+  const nim = normalNIM(data.nim);
+  const username = nim;   // NIM dipakai sebagai username
   const password = String(data.password || "");
 
   if (!kodeAkses) {
@@ -412,12 +439,17 @@ function daftarAkun(data) {
   if (kodeOwner && kodeMasuk === kodeOwner) peran = "Owner";
   else if (kodeMasuk === kodeAkses) peran = "Pengguna";
   else return { status: "ERROR", field: "kodeAkses", message: "Kode akses salah. Minta kode ke pengurus." };
-  if (nama.length < 2 || nama.length > 60) {
-    return { status: "ERROR", field: "nama", message: "Nama harus 2 sampai 60 karakter." };
+  if (!/^[a-z0-9._-]{3,30}$/.test(nim)) {
+    return { status: "ERROR", field: "nim", message: "Tulis NIM tanpa spasi, seperti yang tercatat di kartu." };
   }
-  if (!/^[a-z0-9._-]{3,30}$/.test(username)) {
-    return { status: "ERROR", field: "username", message: "Username 3 sampai 30 karakter: huruf kecil, angka, titik, garis bawah, atau strip." };
+  const anggota = cariKartuNIM(nim);
+  if (!anggota) {
+    return { status: "ERROR", field: "nim", message: "NIM ini belum terdaftar di Data_Kartu. Minta Owner mendaftarkan kartumu dulu." };
   }
+  if (!anggota.aktif) {
+    return { status: "ERROR", field: "nim", message: "Kartu dengan NIM ini berstatus nonaktif. Hubungi Owner." };
+  }
+  const nama = anggota.nama || nim;
   if (password.length < 8) {
     return { status: "ERROR", field: "password", message: "Kata sandi minimal 8 karakter." };
   }
@@ -427,17 +459,22 @@ function daftarAkun(data) {
     lock.waitLock(10000);
     const sheet = sheetPengguna();
     if (cariPengguna(sheet, username)) {
-      return { status: "ERROR", field: "username", message: "Username sudah dipakai. Pilih username lain." };
+      return { status: "ERROR", field: "nim", message: "NIM ini sudah punya akun. Silakan masuk, atau minta Owner menghapus akun lama jika lupa kata sandi." };
     }
     const salt = Utilities.getUuid();
     const zona = SpreadsheetApp.getActiveSpreadsheet().getSpreadsheetTimeZone();
     const dibuat = Utilities.formatDate(new Date(), zona, "dd/MM/yyyy HH:mm:ss");
-    sheet.appendRow([username, nama, hashPassword(password, salt), salt, dibuat, "", peran]);
+    // Username dan NIM disimpan sebagai teks supaya angka panjang tidak berubah format
+    const baris = sheet.getLastRow() + 1;
+    sheet.getRange(baris, 1).setNumberFormat("@");
+    sheet.getRange(baris, 8).setNumberFormat("@");
+    sheet.getRange(baris, 1, 1, 8).setValues([[username, nama, hashPassword(password, salt), salt, dibuat, "", peran, nim]]);
     return {
       status: "success",
       username: username,
+      nama: nama,
       peran: peran,
-      message: "Akun " + (peran === "Owner" ? "Owner" : "Pengguna") + " dibuat. Silakan masuk."
+      message: "Akun " + (peran === "Owner" ? "Owner" : "Pengguna") + " untuk " + nama + " dibuat. Silakan masuk."
     };
   } finally {
     if (lock.hasLock()) lock.releaseLock();
@@ -445,7 +482,8 @@ function daftarAkun(data) {
 }
 
 function masukAkun(data) {
-  const username = String(data.username || "").trim().toLowerCase();
+  // Bisa diisi NIM atau username lama
+  const username = String(data.username || "").replace(/\s/g, "").toLowerCase();
   const password = String(data.password || "");
   const cache = CacheService.getScriptCache();
   const kunciGagal = "gagal_" + username;
@@ -459,7 +497,7 @@ function masukAkun(data) {
   const pengguna = username ? cariPengguna(sheet, username) : null;
   if (!pengguna || hashPassword(password, pengguna.salt) !== pengguna.hash) {
     cache.put(kunciGagal, String(jumlahGagal + 1), 600);
-    return { status: "ERROR", message: "Username atau kata sandi salah." };
+    return { status: "ERROR", message: "NIM atau kata sandi salah." };
   }
 
   cache.remove(kunciGagal);
@@ -547,15 +585,52 @@ function dataDashboard(sesi) {
   }
 
   const akun = cariPengguna(sheetPengguna(), sesi.u);
+  const peran = akun ? akun.peran : "Pengguna";
+
+  // Daftar hari (siklus) dihitung dari semua tap, supaya Pengguna tetap
+  // melihat hari yang sedang berjalan walaupun belum menempelkan kartu.
+  const hari = daftarHari(log);
+
+  if (peran !== "Owner") {
+    // Pengguna hanya menerima kartu dan riwayat miliknya sendiri
+    const nimAkun = akun ? akun.nim : "";
+    const milik = nimAkun ? kartu.filter((k) => normalNIM(k.nim) === nimAkun) : [];
+    const id = {};
+    milik.forEach((k) => { id[k.id] = true; });
+    return {
+      status: "success",
+      pengguna: sesi.n,
+      peran: peran,
+      milik: milik.length ? { nama: milik[0].nama, nim: milik[0].nim } : null,
+      diperbarui: Utilities.formatDate(new Date(), zona, "HH:mm:ss"),
+      hari: hari,
+      kartu: milik,
+      log: log.filter((e) => id[e.kartuId])
+    };
+  }
 
   return {
     status: "success",
     pengguna: sesi.n,
-    peran: akun ? akun.peran : "Pengguna",
+    peran: peran,
+    hari: hari,
     diperbarui: Utilities.formatDate(new Date(), zona, "HH:mm:ss"),
     kartu: kartu,
     log: log
   };
+}
+
+// Satu entri per siklus: tanggal dan jam tap pertamanya
+function daftarHari(log) {
+  const peta = {};
+  log.forEach(function (e) {
+    if (!e.siklus) return;
+    const t = String(e.tanggal).split("/");
+    const kunci = t.length === 3 ? t[2] + t[1] + t[0] + " " + e.waktu : "";
+    const ada = peta[e.siklus];
+    if (!ada || kunci < ada.kunci) peta[e.siklus] = { kunci: kunci, siklus: e.siklus, tanggal: e.tanggal, waktu: e.waktu };
+  });
+  return Object.keys(peta).map((k) => ({ siklus: peta[k].siklus, tanggal: peta[k].tanggal, waktu: peta[k].waktu }));
 }
 
 // ---------- Reset presensi (khusus Owner) ----------

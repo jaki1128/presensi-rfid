@@ -110,11 +110,11 @@
   // ---------- masuk ----------
   formMasuk.addEventListener("submit", async function (e) {
     e.preventDefault();
-    const username = formMasuk.username.value.trim().toLowerCase();
+    const username = formMasuk.username.value.replace(/\s/g, "").toLowerCase();
     const password = formMasuk.password.value;
     tandaiSalah(formMasuk, null);
 
-    if (!username) { tulisPesan("pesanMasuk", "Isi username.", "galat"); tandaiSalah(formMasuk, "username"); return; }
+    if (!username) { tulisPesan("pesanMasuk", "Isi NIM.", "galat"); tandaiSalah(formMasuk, "username"); return; }
     if (!password) { tulisPesan("pesanMasuk", "Isi kata sandi.", "galat"); tandaiSalah(formMasuk, "password"); return; }
 
     sibuk(formMasuk, true, "Memeriksa...");
@@ -147,16 +147,14 @@
   formDaftar.addEventListener("submit", async function (e) {
     e.preventDefault();
     const data = {
-      nama: formDaftar.nama.value.trim(),
-      username: formDaftar.username.value.trim().toLowerCase(),
+      nim: formDaftar.nim.value.replace(/\s/g, "").toLowerCase(),
       password: formDaftar.password.value,
       kodeAkses: formDaftar.kodeAkses.value.trim()
     };
     tandaiSalah(formDaftar, null);
 
     const cek = [
-      ["nama", data.nama.length >= 2, "Nama minimal 2 karakter."],
-      ["username", /^[a-z0-9._-]{3,30}$/.test(data.username), "Username 3 sampai 30 karakter: huruf kecil, angka, titik, garis bawah, atau strip."],
+      ["nim", /^[a-z0-9._-]{3,30}$/.test(data.nim), "Tulis NIM tanpa spasi, seperti yang tercatat di kartu."],
       ["password", data.password.length >= 8, "Kata sandi minimal 8 karakter."],
       ["kodeAkses", data.kodeAkses.length > 0, "Isi kode akses dari pengurus."]
     ];
@@ -170,9 +168,10 @@
       const hasil = await api.daftar(data);
       if (hasil.status === "success") {
         formDaftar.reset();
-        formMasuk.username.value = hasil.username || data.username;
+        formMasuk.username.value = hasil.username || data.nim;
         setPanel("masuk", false);
-        tulisPesan("pesanMasuk", (hasil.peran === "Owner" ? "Akun Owner" : hasil.peran === "Pengguna" ? "Akun Pengguna" : "Akun") + " dibuat. Masukkan kata sandi untuk masuk.", "sukses");
+        tulisPesan("pesanMasuk", "Akun " + (hasil.peran === "Owner" ? "Owner" : "Pengguna") +
+          (hasil.nama ? " untuk " + hasil.nama : "") + " dibuat. Masukkan kata sandi untuk masuk.", "sukses");
         setTimeout(function () { formMasuk.password.focus({ preventScroll: true }); }, kurangiGerak.matches ? 0 : 420);
       } else {
         tulisPesan("pesanDaftar", hasil.message || "Gagal membuat akun.", "galat");

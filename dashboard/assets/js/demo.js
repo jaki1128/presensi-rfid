@@ -169,10 +169,28 @@
     data: function () {
       if (panggilan++ > 0) simulasikanTap();
       const d = new Date();
+      const hari = {};
+      log.forEach(function (e) {
+        if (!hari[e.siklus]) hari[e.siklus] = { siklus: e.siklus, tanggal: e.tanggal, waktu: e.waktu };
+      });
+      if (peranDemo !== "Owner") {
+        const k = kartu[0];
+        return {
+          status: "success",
+          pengguna: k.nama,
+          peran: peranDemo,
+          milik: { nama: k.nama, nim: k.nim },
+          diperbarui: dua(d.getHours()) + ":" + dua(d.getMinutes()) + ":" + dua(d.getSeconds()),
+          hari: Object.values(hari),
+          kartu: [Object.assign({}, k)],
+          log: log.filter((e) => e.kartuId === k.id).map((e) => Object.assign({}, e))
+        };
+      }
       return {
         status: "success",
         pengguna: "Pengurus (demo)",
         peran: peranDemo,
+        hari: Object.values(hari),
         diperbarui: dua(d.getHours()) + ":" + dua(d.getMinutes()) + ":" + dua(d.getSeconds()),
         kartu: kartu.map((k) => Object.assign({}, k)),
         log: log.map((e) => Object.assign({}, e))

@@ -635,3 +635,9 @@
   }
   .bilah .pilih { min-width: 0; }
 }
+
+/* ---------- tampilan Pengguna: hanya kartu sendiri ---------- */
+.mode-pribadi .papan .saring,
+.mode-pribadi .riwayat .cari { display: none; }
+.mode-pribadi .daftar-anggota { grid-template-columns: minmax(0, 340px); }
+.mode-pribadi .anggota { min-height: 132px; }

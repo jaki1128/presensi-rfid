@@ -71,7 +71,7 @@
       if (String(data.kodeAkses).trim().toUpperCase() !== "DEMO") {
         return { status: "ERROR", field: "kodeAkses", message: "Kode akses salah. Di mode demo, kode aksesnya DEMO." };
       }
-      return { status: "success", username: data.username, message: "Akun dibuat. Silakan masuk." };
+      return { status: "success", username: data.nim, nama: "Anisa Rahmawati", peran: "Pengguna", message: "Akun dibuat. Silakan masuk." };
     }
     return kirim(Object.assign({ action: "register" }, data));
   }

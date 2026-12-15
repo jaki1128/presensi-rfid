@@ -54,6 +54,9 @@
     daftarCek: document.getElementById("daftarCek"),
     cekKosong: document.getElementById("cekKosong"),
     peranPengguna: document.getElementById("peranPengguna"),
+    judulPapan: document.getElementById("judulPapan"),
+    judulRiwayat: document.getElementById("judulRiwayat"),
+    cekLead: document.querySelector(".cek-lead"),
     bannerInfo: document.getElementById("bannerInfo"),
     dialogReset: document.getElementById("dialogReset"),
     formReset: document.getElementById("formReset"),
@@ -92,6 +95,13 @@
     el.peranPengguna.title = (sesi.nama || sesi.username || "") + ": " +
       (owner() ? "bisa melihat dan mereset presensi" : "hanya bisa melihat");
     el.peranPengguna.hidden = false;
+    // Pengguna hanya melihat kartunya sendiri
+    document.body.classList.toggle("mode-pribadi", !owner());
+    el.judulPapan.textContent = owner() ? "Papan hadir" : "Status kamu";
+    el.judulRiwayat.textContent = owner() ? "Riwayat tap" : "Riwayat tap kamu";
+    el.cekLead.textContent = owner()
+      ? "Tap yang ditolak alat dan presensi yang direset Owner pada hari yang dipilih."
+      : "Tap kartumu yang ditolak alat atau direset Owner pada hari yang dipilih.";
   }
   if (api.DEMO) el.bannerDemo.hidden = false;
 
@@ -166,13 +176,15 @@
   }
 
   function infoSiklus(siklus) {
-    return daftarSiklus(state.data ? state.data.log : []).find((s) => s.siklus === siklus) || null;
+    return daftarSiklus(state.data).find((s) => s.siklus === siklus) || null;
   }
 
   // ---------- data ----------
-  function daftarSiklus(log) {
+  // Sumber daftar hari: data.hari dari server (semua siklus), atau riwayat tap
+  function daftarSiklus(data) {
     const peta = new Map();
-    log.forEach(function (e) {
+    const sumber = data && Array.isArray(data.hari) && data.hari.length ? data.hari : ((data && data.log) || []);
+    sumber.forEach(function (e) {
       if (!e.siklus) return;
       const c = cap(e);
       const ada = peta.get(e.siklus);
@@ -210,7 +222,7 @@
     const data = state.data;
     if (!data) return;
 
-    const siklusList = daftarSiklus(data.log);
+    const siklusList = daftarSiklus(data);
     const terbaru = siklusList.length ? siklusList[0].siklus : null;
     if (state.siklus == null || state.ikutiTerbaru || !siklusList.some((s) => s.siklus === state.siklus)) {
       state.siklus = terbaru;
@@ -283,7 +295,26 @@
     const n = { a: datang, b: total, c: pulang, d: belum, e: masalah, s: frasaHari(infoSiklus(state.siklus)) };
 
     let utama, sub;
-    if (state.siklus == null) {
+    if (!owner()) {
+      const p = papan[0];
+      if (!p) {
+        utama = "Kartumu belum terhubung dengan akun ini.";
+        sub = "Minta Owner memastikan NIM di Data_Kartu sama dengan NIM akunmu.";
+      } else if (state.siklus == null) {
+        utama = "Belum ada presensi yang tercatat.";
+        sub = "Riwayatmu akan muncul setelah kartu ditempelkan di alat presensi.";
+      } else if (p.status === "pulang") {
+        utama = "Kamu sudah pulang {s}.";
+        sub = (p.masuk ? "Masuk pukul " + jamMenit(p.masuk.waktu) + ", pulang" : "Pulang") + " pukul " + jamMenit(p.pulang.waktu) + ".";
+      } else if (p.status === "hadir") {
+        utama = "Kamu sudah hadir {s}.";
+        sub = "Tercatat masuk pukul " + jamMenit(p.masuk.waktu) + ". Jangan lupa tap PULANG.";
+      } else {
+        utama = "Kamu belum menempelkan kartu {s}.";
+        sub = "Tempelkan kartu di alat saat mode MASUK.";
+      }
+      if (masalah) sub += " {e} tap ditolak, lihat bagian Perlu dicek.";
+    } else if (state.siklus == null) {
       utama = "Belum ada kartu yang ditempelkan.";
       sub = "Papan akan terisi begitu anggota menempelkan kartu di alat presensi.";
     } else if (total === 0) {
@@ -372,7 +403,8 @@
     el.papanKosong.hidden = !kosong;
     if (kosong) {
       el.papanKosong.textContent = papan.length === 0
-        ? "Belum ada anggota aktif. Tambahkan kartu dengan status Aktif di sheet Data_Kartu."
+        ? (owner() ? "Belum ada anggota aktif. Tambahkan kartu dengan status Aktif di sheet Data_Kartu."
+                   : "Kartu dengan NIM akunmu belum ada atau berstatus nonaktif di Data_Kartu.")
         : { hadir: "Tidak ada anggota yang sedang hadir.", pulang: "Belum ada anggota yang pulang.", belum: "Semua anggota sudah menempelkan kartu." }[state.saringPapan] || "";
     }
 
@@ -481,6 +513,10 @@
     try {
       const hasil = await api.dashboard(sesi.token);
       if (hasil.status === "success") {
+        if (hasil.pengguna && hasil.pengguna !== el.namaPengguna.textContent) {
+          el.namaPengguna.textContent = hasil.pengguna;
+          sesi.nama = hasil.pengguna;
+        }
         const peranBaru = hasil.peran === "Owner" ? "Owner" : "Pengguna";
         if (hasil.peran && peranBaru !== state.peran) {
           state.peran = peranBaru;
@@ -491,7 +527,9 @@
         state.data = {
           diperbarui: hasil.diperbarui,
           kartu: Array.isArray(hasil.kartu) ? hasil.kartu : [],
-          log: Array.isArray(hasil.log) ? hasil.log : []
+          log: Array.isArray(hasil.log) ? hasil.log : [],
+          hari: Array.isArray(hasil.hari) ? hasil.hari : null,
+          milik: hasil.milik || null
         };
         el.bannerGalat.hidden = true;
         el.tandaLive.classList.remove("live--galat");
@@ -533,7 +571,7 @@
 
   el.pilihSiklus.addEventListener("change", function () {
     const dipilih = Number(el.pilihSiklus.value);
-    const terbaru = daftarSiklus(state.data.log)[0];
+    const terbaru = daftarSiklus(state.data)[0];
     state.siklus = dipilih;
     state.ikutiTerbaru = !!terbaru && terbaru.siklus === dipilih;
     state.batas = PER_HALAMAN;
