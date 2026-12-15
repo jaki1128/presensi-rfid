@@ -1,5 +1,10 @@
 // =====================================================================
-// GOOGLE APPS SCRIPT - SISTEM PRESENSI RFID (VERSI 2.2)
+// GOOGLE APPS SCRIPT - SISTEM PRESENSI RFID (VERSI 2.3)
+//
+// Peran akun web (v2.3): kolom G "Peran" di sheet Pengguna berisi Owner atau
+// Pengguna. Pengguna hanya bisa melihat. Owner juga bisa mereset presensi
+// seorang anggota di satu siklus (misalnya kasus titip absen), dan setiap
+// reset dicatat di Log_Akses.
 //
 // Aturan lupa PULANG (v2.2): kalau MASUK di siklus sebelumnya tanpa PULANG,
 // tap MASUK di siklus berikutnya ditolak. Tap PULANG dulu untuk menutupnya,
@@ -10,14 +15,17 @@
 //   Log_Akses  : A No | B Tanggal | C Waktu | D UID | E Nama | F Role |
 //                G NIM | H Keterangan | I Siklus | J Sumber
 //   Pengguna   : A Username | B Nama | C Hash | D Salt | E Dibuat |
-//                F Login Terakhir   (dibuat otomatis saat registrasi pertama)
+//                F Login Terakhir | G Peran (Owner / Pengguna)
 //
 // doPost menerima 2 jenis kiriman:
 //   1. Dari ESP32  : {"uid":"...","mode":"MASUK","siklus":1, ...}
 //   2. Dari web    : {"action":"login" | "register" | "logout" | "dashboard", ...}
 //
 // Kode akses registrasi disimpan di Project Settings > Script Properties
-// dengan nama KODE_AKSES (tidak ditulis di kode supaya tidak ikut ke GitHub).
+// (tidak ditulis di kode supaya tidak ikut ke GitHub):
+//   KODE_AKSES : daftar sebagai Pengguna (hanya melihat)
+//   KODE_OWNER : daftar sebagai Owner (boleh reset presensi)
+// Peran juga bisa diubah langsung di kolom G sheet Pengguna.
 //
 // Setelah kode diubah: Deploy > Manage deployments > Edit > New version
 // =====================================================================
@@ -326,6 +334,13 @@ function tanganiAksiWeb(data) {
         }
         return buatRespons(dataDashboard(sesi));
       }
+      case "reset": {
+        const sesi = ambilSesi(data.token);
+        if (!sesi) {
+          return buatRespons({ status: "ERROR", kode: "SESI", message: "Sesi berakhir. Silakan masuk lagi." });
+        }
+        return buatRespons(resetPresensi(sesi, data));
+      }
       default:
         return buatRespons({ status: "ERROR", message: "Aksi tidak dikenal." });
     }
@@ -342,7 +357,9 @@ function sheetPengguna() {
   if (!sheet) {
     sheet = ss.insertSheet(SHEET_PENGGUNA);
     sheet.getRange("A:D").setNumberFormat("@");
-    sheet.appendRow(["Username", "Nama", "Hash", "Salt", "Dibuat", "Login Terakhir"]);
+    sheet.appendRow(["Username", "Nama", "Hash", "Salt", "Dibuat", "Login Terakhir", "Peran"]);
+  } else if (!String(sheet.getRange(1, 7).getValue() || "").trim()) {
+    sheet.getRange(1, 7).setValue("Peran");
   }
   return sheet;
 }
@@ -361,14 +378,29 @@ function cariPengguna(sheet, username) {
   const rows = sheet.getDataRange().getValues();
   for (let i = 1; i < rows.length; i++) {
     if (String(rows[i][0]).toLowerCase() === username) {
-      return { baris: i + 1, nama: String(rows[i][1]), hash: String(rows[i][2]), salt: String(rows[i][3]) };
+      return {
+        baris: i + 1,
+        nama: String(rows[i][1]),
+        hash: String(rows[i][2]),
+        salt: String(rows[i][3]),
+        peran: normalPeran(rows[i][6])
+      };
     }
   }
   return null;
 }
 
+// Isi kolom Peran selain Owner/Pengelola dianggap Pengguna (hanya melihat)
+function normalPeran(nilai) {
+  const p = String(nilai || "").trim().toLowerCase();
+  return (p === "owner" || p === "pengelola") ? "Owner" : "Pengguna";
+}
+
 function daftarAkun(data) {
-  const kodeAkses = PropertiesService.getScriptProperties().getProperty("KODE_AKSES") || "";
+  const props = PropertiesService.getScriptProperties();
+  const kodeAkses = props.getProperty("KODE_AKSES") || "";
+  const kodeOwner = props.getProperty("KODE_OWNER") || "";
+  const kodeMasuk = String(data.kodeAkses || "").trim();
   const username = String(data.username || "").trim().toLowerCase();
   const nama = String(data.nama || "").trim();
   const password = String(data.password || "");
@@ -376,9 +408,10 @@ function daftarAkun(data) {
   if (!kodeAkses) {
     return { status: "ERROR", message: "Kode akses belum diatur. Isi KODE_AKSES di Script Properties Apps Script." };
   }
-  if (String(data.kodeAkses || "").trim() !== kodeAkses) {
-    return { status: "ERROR", field: "kodeAkses", message: "Kode akses salah. Minta kode ke pengurus." };
-  }
+  let peran;
+  if (kodeOwner && kodeMasuk === kodeOwner) peran = "Owner";
+  else if (kodeMasuk === kodeAkses) peran = "Pengguna";
+  else return { status: "ERROR", field: "kodeAkses", message: "Kode akses salah. Minta kode ke pengurus." };
   if (nama.length < 2 || nama.length > 60) {
     return { status: "ERROR", field: "nama", message: "Nama harus 2 sampai 60 karakter." };
   }
@@ -399,8 +432,13 @@ function daftarAkun(data) {
     const salt = Utilities.getUuid();
     const zona = SpreadsheetApp.getActiveSpreadsheet().getSpreadsheetTimeZone();
     const dibuat = Utilities.formatDate(new Date(), zona, "dd/MM/yyyy HH:mm:ss");
-    sheet.appendRow([username, nama, hashPassword(password, salt), salt, dibuat, ""]);
-    return { status: "success", username: username, message: "Akun dibuat. Silakan masuk." };
+    sheet.appendRow([username, nama, hashPassword(password, salt), salt, dibuat, "", peran]);
+    return {
+      status: "success",
+      username: username,
+      peran: peran,
+      message: "Akun " + (peran === "Owner" ? "Owner" : "Pengguna") + " dibuat. Silakan masuk."
+    };
   } finally {
     if (lock.hasLock()) lock.releaseLock();
   }
@@ -427,6 +465,8 @@ function masukAkun(data) {
   cache.remove(kunciGagal);
   const token = Utilities.getUuid().replace(/-/g, "") + Utilities.getUuid().replace(/-/g, "");
   cache.put("sesi_" + token, JSON.stringify({ u: username, n: pengguna.nama }), DURASI_SESI_DETIK);
+  // Peran tidak disimpan di sesi: selalu dibaca ulang dari sheet Pengguna,
+  // jadi perubahan peran di kolom G langsung berlaku tanpa login ulang.
 
   const zona = SpreadsheetApp.getActiveSpreadsheet().getSpreadsheetTimeZone();
   sheet.getRange(pengguna.baris, 6).setValue(Utilities.formatDate(new Date(), zona, "dd/MM/yyyy HH:mm:ss"));
@@ -436,6 +476,7 @@ function masukAkun(data) {
     token: token,
     username: username,
     nama: pengguna.nama,
+    peran: pengguna.peran,
     berlakuDetik: DURASI_SESI_DETIK
   };
 }
@@ -505,13 +546,97 @@ function dataDashboard(sesi) {
     });
   }
 
+  const akun = cariPengguna(sheetPengguna(), sesi.u);
+
   return {
     status: "success",
     pengguna: sesi.n,
+    peran: akun ? akun.peran : "Pengguna",
     diperbarui: Utilities.formatDate(new Date(), zona, "HH:mm:ss"),
     kartu: kartu,
     log: log
   };
+}
+
+// ---------- Reset presensi (khusus Owner) ----------
+// Membatalkan MASUK dan PULANG seorang anggota di satu siklus, misalnya
+// karena titip absen. Baris aslinya tidak dihapus: keterangannya diberi
+// akhiran "(DIRESET)" supaya tidak dihitung lagi, lalu satu baris catatan
+// "DIRESET OLEH <username>" ditambahkan. Setelah direset, anggota itu
+// kembali berstatus belum hadir dan bisa tap MASUK lagi di siklus itu.
+
+function resetPresensi(sesi, data) {
+  const akun = cariPengguna(sheetPengguna(), sesi.u);
+  if (!akun || akun.peran !== "Owner") {
+    return { status: "ERROR", kode: "PERAN", message: "Hanya Owner yang bisa mereset presensi." };
+  }
+
+  const kartuId = Number(data.kartuId);
+  const uid4 = String(data.uid4 || "").toUpperCase();
+  const siklus = Number(data.siklus);
+  const alasan = String(data.alasan || "").replace(/\s+/g, " ").trim().slice(0, 60);
+  if (!Number.isInteger(kartuId) || kartuId < 1 || !Number.isInteger(siklus) || siklus < 1) {
+    return { status: "ERROR", message: "Data reset tidak lengkap." };
+  }
+
+  const lock = LockService.getScriptLock();
+  try {
+    lock.waitLock(10000);
+
+    const ss = SpreadsheetApp.getActiveSpreadsheet();
+    const dataSheet = ss.getSheetByName(SHEET_KARTU);
+    const logSheet = ss.getSheetByName(SHEET_LOG);
+
+    // Cari kartu dengan urutan yang sama seperti dataDashboard()
+    const kartuRows = dataSheet.getDataRange().getDisplayValues();
+    let kartu = null;
+    let id = 0;
+    for (let i = 1; i < kartuRows.length; i++) {
+      const uid = normalUID(kartuRows[i][1]);
+      if (!uid) continue;
+      id++;
+      if (id === kartuId) {
+        kartu = { uid: uid, nama: kartuRows[i][2], role: kartuRows[i][3], nim: kartuRows[i][4] };
+        break;
+      }
+    }
+    if (!kartu || kartu.uid.slice(-4) !== uid4) {
+      return { status: "ERROR", message: "Data kartu berubah sejak halaman dimuat. Muat ulang lalu coba lagi." };
+    }
+
+    const logRows = logSheet.getDataRange().getValues();
+    let direset = 0;
+    for (let i = 1; i < logRows.length; i++) {
+      const ket = String(logRows[i][7] || "").trim().toUpperCase();
+      if ((ket === "MASUK" || ket === "PULANG") &&
+          Number(logRows[i][8]) === siklus &&
+          samaUID(logRows[i][3], kartu.uid)) {
+        logSheet.getRange(i + 1, 8).setValue(ket + " (DIRESET)");
+        direset++;
+      }
+    }
+    if (direset === 0) {
+      return { status: "ERROR", message: kartu.nama + " belum punya presensi MASUK atau PULANG di siklus ini." };
+    }
+
+    simpanPresensi({
+      ss: ss,
+      logSheet: logSheet,
+      uid: kartu.uid,
+      siklus: siklus,
+      waktu: new Date(),
+      sumber: "WEB"
+    }, kartu.nama, kartu.role, kartu.nim,
+       "DIRESET OLEH " + sesi.u + (alasan ? ": " + alasan : ""));
+
+    return {
+      status: "success",
+      direset: direset,
+      message: "Presensi " + kartu.nama + " direset. Statusnya kembali belum hadir."
+    };
+  } finally {
+    if (lock.hasLock()) lock.releaseLock();
+  }
 }
 
 // =====================================================================

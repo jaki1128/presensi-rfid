@@ -433,7 +433,7 @@
 .tabel tbody tr:last-child td { border-bottom: 0; }
 
 .sel-waktu { white-space: nowrap; font-weight: 600; }
-.sel-waktu small, .sel-anggota small {
+.sel-waktu small, .sel-anggota small, .sel-ket small {
   display: block;
   font-size: 12.5px;
   font-weight: 500;
@@ -542,4 +542,77 @@
   .daftar-anggota.menyala .anggota { animation: none; }
   .anggota--baru::after, .baris--baru td, .anggota--rangka { animation: none; }
   .live::after { animation: none; }
+}
+
+/* ---------- peran akun ---------- */
+.peran {
+  padding: 3px 10px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--ink-2);
+  background: rgba(15, 29, 58, .07);
+  white-space: nowrap;
+}
+.peran--owner { color: #fff; background: var(--ink); }
+
+.banner--info { background: var(--biru-lembut); color: var(--biru-gelap); }
+
+/* ---------- reset presensi (Owner) ---------- */
+.anggota-bawah {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.tombol-reset {
+  appearance: none;
+  flex: none;
+  min-height: 30px;
+  padding: 0 12px;
+  border: 1px solid rgba(255, 255, 255, .45);
+  border-radius: 999px;
+  font: 600 12px/1 var(--font);
+  color: inherit;
+  background: rgba(255, 255, 255, .14);
+  cursor: pointer;
+  opacity: .9;
+  transition: background-color var(--cepat), opacity var(--cepat), transform 520ms var(--pegas-lenting);
+}
+.tombol-reset:hover { background: rgba(255, 255, 255, .28); opacity: 1; }
+.tombol-reset:active { transform: scale(.94); transition-duration: var(--cepat), var(--cepat), 90ms; }
+
+.tombol--bahaya { background: var(--merah); }
+.tombol--bahaya:hover { background: #962f29; }
+
+.lencana--reset { color: var(--ink); background: transparent; box-shadow: inset 0 0 0 1.5px rgba(15, 29, 58, .35); }
+.daftar-cek li.cek--reset { box-shadow: inset 3px 0 0 var(--ink); }
+
+.dialog {
+  width: min(440px, calc(100vw - 32px));
+  padding: 0;
+  border: 0;
+  color: var(--ink);
+  background: rgba(255, 255, 255, .8);
+}
+.dialog::backdrop {
+  background: rgba(15, 29, 58, .32);
+  -webkit-backdrop-filter: blur(3px);
+  backdrop-filter: blur(3px);
+}
+.dialog[open] { animation: dialog-muncul 420ms var(--pegas); }
+@keyframes dialog-muncul {
+  from { opacity: 0; transform: translateY(10px) scale(.97); }
+}
+
+.dialog-isi { display: grid; gap: 16px; padding: 26px 24px 22px; }
+.dialog-isi h2 { font-size: 20px; letter-spacing: -.01em; }
+.dialog-teks { font-size: 15px; line-height: 1.55; color: var(--ink-2); }
+.dialog-teks strong { color: var(--ink); }
+.dialog-pesan { font-size: 14px; color: #7d231e; }
+.dialog-aksi { display: flex; justify-content: flex-end; gap: 10px; }
+
+@media (prefers-reduced-motion: reduce) {
+  .dialog[open] { animation: none; }
 }

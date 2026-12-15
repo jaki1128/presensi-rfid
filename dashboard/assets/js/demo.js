@@ -133,13 +133,46 @@
     }
   }
 
+  // Mode demo memakai peran Owner. Tambahkan ?peran=pengguna di alamat
+  // halaman untuk melihat tampilan akun Pengguna.
+  const peranDemo = /peran=pengguna/i.test(location.search) ? "Pengguna" : "Owner";
+
+  function reset(data) {
+    const k = kartu.find((x) => x.id === Number(data.kartuId));
+    if (!k || k.uid4 !== data.uid4) return { status: "ERROR", message: "Data kartu berubah sejak halaman dimuat. Muat ulang lalu coba lagi." };
+    if (peranDemo !== "Owner") return { status: "ERROR", kode: "PERAN", message: "Hanya Owner yang bisa mereset presensi." };
+    let direset = 0;
+    log.forEach(function (e) {
+      if (e.kartuId === k.id && e.siklus === Number(data.siklus) && (e.keterangan === "MASUK" || e.keterangan === "PULANG")) {
+        e.keterangan += " (DIRESET)";
+        direset++;
+      }
+    });
+    if (!direset) return { status: "ERROR", message: k.nama + " belum punya presensi MASUK atau PULANG di siklus ini." };
+    const d = new Date();
+    const alasan = String(data.alasan || "").trim();
+    log.push({
+      no: log.length + 1,
+      tanggal: hariIni,
+      waktu: dua(d.getHours()) + ":" + dua(d.getMinutes()) + ":" + dua(d.getSeconds()),
+      uid4: k.uid4, kartuId: k.id, nama: k.nama, role: k.role, nim: k.nim,
+      keterangan: "DIRESET OLEH demo" + (alasan ? ": " + alasan : ""),
+      siklus: Number(data.siklus),
+      sumber: "WEB"
+    });
+    panggilan = 0;   // jangan simulasikan tap baru tepat setelah reset
+    return { status: "success", direset: direset, message: "Presensi " + k.nama + " direset. Statusnya kembali belum hadir." };
+  }
+
   window.PresensiDemo = {
+    reset: reset,
     data: function () {
       if (panggilan++ > 0) simulasikanTap();
       const d = new Date();
       return {
         status: "success",
         pengguna: "Pengurus (demo)",
+        peran: peranDemo,
         diperbarui: dua(d.getHours()) + ":" + dua(d.getMinutes()) + ":" + dua(d.getSeconds()),
         kartu: kartu.map((k) => Object.assign({}, k)),
         log: log.map((e) => Object.assign({}, e))

@@ -21,11 +21,14 @@
     "MASUK (DITOLAK)": { teks: "Masuk ditolak", kelas: "masalah" },
     "MASUK (DITOLAK, LUPA PULANG)": { teks: "Masuk ditolak, lupa pulang", kelas: "masalah" },
     "PULANG (TUTUP SIKLUS LALU)": { teks: "Pulang menutup siklus lalu", kelas: "ulang" },
+    "MASUK (DIRESET)": { teks: "Masuk direset", kelas: "reset" },
+    "PULANG (DIRESET)": { teks: "Pulang direset", kelas: "reset" },
     "TIDAK TERDAFTAR": { teks: "Kartu tidak terdaftar", kelas: "masalah" },
     "NONAKTIF": { teks: "Kartu nonaktif", kelas: "masalah" }
   };
   const kurangiGerak = window.matchMedia("(prefers-reduced-motion: reduce)");
   const BULAN = ["Jan", "Feb", "Mar", "Apr", "Mei", "Jun", "Jul", "Agu", "Sep", "Okt", "Nov", "Des"];
+  const HARI = ["Minggu", "Senin", "Selasa", "Rabu", "Kamis", "Jumat", "Sabtu"];
   const PER_HALAMAN = 50;
 
   const el = {
@@ -49,7 +52,16 @@
     cariLog: document.getElementById("cariLog"),
     semuaSiklus: document.getElementById("semuaSiklus"),
     daftarCek: document.getElementById("daftarCek"),
-    cekKosong: document.getElementById("cekKosong")
+    cekKosong: document.getElementById("cekKosong"),
+    peranPengguna: document.getElementById("peranPengguna"),
+    bannerInfo: document.getElementById("bannerInfo"),
+    dialogReset: document.getElementById("dialogReset"),
+    formReset: document.getElementById("formReset"),
+    teksReset: document.getElementById("teksReset"),
+    alasanReset: document.getElementById("alasanReset"),
+    pesanReset: document.getElementById("pesanReset"),
+    batalReset: document.getElementById("batalReset"),
+    setujuReset: document.getElementById("setujuReset")
   };
 
   const state = {
@@ -63,10 +75,23 @@
     statusLama: null,
     sedangMuat: false,
     terakhirMuat: 0,
-    nyalakan: true
+    nyalakan: true,
+    muatLagi: false,
+    peran: sesi.peran === "Owner" ? "Owner" : "Pengguna",
+    resetKartu: null
   };
 
   el.namaPengguna.textContent = sesi.nama || sesi.username || "";
+  tulisPeran();
+
+  function owner() { return state.peran === "Owner"; }
+
+  function tulisPeran() {
+    el.peranPengguna.textContent = state.peran;
+    el.peranPengguna.className = "peran" + (owner() ? " peran--owner" : "");
+    el.peranPengguna.title = owner() ? "Bisa melihat dan mereset presensi" : "Hanya bisa melihat";
+    el.peranPengguna.hidden = false;
+  }
   if (api.DEMO) el.bannerDemo.hidden = false;
 
   // ---------- bantu ----------
@@ -77,7 +102,22 @@
   }
 
   function ketKey(e) { return String(e.keterangan || "").trim().toUpperCase(); }
-  function infoKet(e) { return KET[ketKey(e)] || { teks: e.keterangan || "-", kelas: "ulang" }; }
+  // Baris catatan reset: "DIRESET OLEH <username>" atau "DIRESET OLEH <username>: <alasan>"
+  function infoKet(e) {
+    const k = ketKey(e);
+    if (KET[k]) return KET[k];
+    if (/^DIRESET OLEH /.test(k)) {
+      const sisa = String(e.keterangan).trim().slice(13);
+      const titik = sisa.indexOf(":");
+      return {
+        teks: "Direset oleh " + (titik < 0 ? sisa : sisa.slice(0, titik)).trim(),
+        kelas: "reset",
+        alasan: titik < 0 ? "" : sisa.slice(titik + 1).trim(),
+        catatanReset: true
+      };
+    }
+    return { teks: e.keterangan || "-", kelas: "ulang" };
+  }
   function bermasalah(e) { return infoKet(e).kelas === "masalah"; }
   function offline(e) { return /^OFFLINE/i.test(e.sumber || ""); }
 
@@ -97,6 +137,37 @@
 
   function jamMenit(waktu) { return String(waktu || "").slice(0, 5); }
 
+  // "15/12/2026" -> "Selasa, 15 Des 2026"
+  function tanggalHari(tgl) {
+    const t = String(tgl || "").split("/");
+    if (t.length !== 3) return tgl || "-";
+    const d = new Date(+t[2], +t[1] - 1, +t[0]);
+    return HARI[d.getDay()] + ", " + tanggalPendek(tgl);
+  }
+
+  function hariIniTeks() {
+    const d = new Date();
+    const dua = (n) => String(n).padStart(2, "0");
+    return dua(d.getDate()) + "/" + dua(d.getMonth() + 1) + "/" + d.getFullYear();
+  }
+
+  // Satu siklus = satu pilihan hari. Kalau dalam satu tanggal ada lebih
+  // dari satu siklus, diberi keterangan sesi ke berapa.
+  function labelHari(s) {
+    return tanggalHari(s.tanggal) + (s.jumlahSesi > 1 ? " (sesi " + s.sesi + ")" : "");
+  }
+
+  // Untuk kalimat ringkasan: "hari ini" atau "pada Senin, 14 Des 2026"
+  function frasaHari(s) {
+    if (!s) return "";
+    const sesi = s.jumlahSesi > 1 ? " (sesi " + s.sesi + ")" : "";
+    return (s.tanggal === hariIniTeks() ? "hari ini" : "pada " + tanggalHari(s.tanggal)) + sesi;
+  }
+
+  function infoSiklus(siklus) {
+    return daftarSiklus(state.data ? state.data.log : []).find((s) => s.siklus === siklus) || null;
+  }
+
   // ---------- data ----------
   function daftarSiklus(log) {
     const peta = new Map();
@@ -106,7 +177,14 @@
       const ada = peta.get(e.siklus);
       if (!ada || c < ada.cap) peta.set(e.siklus, { siklus: e.siklus, cap: c, tanggal: e.tanggal });
     });
-    return Array.from(peta.values()).sort((a, b) => b.siklus - a.siklus);
+    const daftar = Array.from(peta.values()).sort((a, b) => b.siklus - a.siklus);
+    const perTanggal = {};
+    daftar.slice().reverse().forEach(function (s) {
+      perTanggal[s.tanggal] = (perTanggal[s.tanggal] || 0) + 1;
+      s.sesi = perTanggal[s.tanggal];
+    });
+    daftar.forEach(function (s) { s.jumlahSesi = perTanggal[s.tanggal]; });
+    return daftar;
   }
 
   function hitungPapan(data, siklus) {
@@ -137,13 +215,13 @@
       state.siklus = terbaru;
     }
 
-    // pilihan siklus
+    // pilihan hari (satu pilihan = satu siklus)
     el.pilihSiklus.innerHTML = siklusList.length
       ? siklusList.map(function (s) {
-          const label = "Siklus " + s.siklus + " (" + tanggalPendek(s.tanggal) + ")";
-          return '<option value="' + s.siklus + '"' + (s.siklus === state.siklus ? " selected" : "") + ">" + esc(label) + "</option>";
+          return '<option value="' + s.siklus + '"' + (s.siklus === state.siklus ? " selected" : "") +
+            ' title="Siklus ' + s.siklus + '">' + esc(labelHari(s)) + "</option>";
         }).join("")
-      : "<option>Belum ada siklus</option>";
+      : "<option>Belum ada presensi</option>";
     el.pilihSiklus.disabled = !siklusList.length;
 
     el.diperbarui.textContent = "Diperbarui pukul " + (data.diperbarui || "-");
@@ -157,7 +235,7 @@
 
   // ---------- kalimat ringkasan dengan angka yang berhitung ----------
   // Pola memakai {a}, {b}, ... untuk angka yang dihitung naik/turun dan
-  // {s} untuk nomor siklus (tidak dihitung).
+  // {s} untuk keterangan hari (tidak dihitung).
   const angkaLama = {};
   function tulisKalimat(el, pola, nilai, kunci) {
     const identitas = pola + "|" + nilai.s;
@@ -200,7 +278,7 @@
     const belum = total - hadir - pulang;
     const datang = hadir + pulang;
     const masalah = data.log.filter((e) => e.siklus === state.siklus && bermasalah(e)).length;
-    const n = { a: datang, b: total, c: pulang, d: belum, e: masalah, s: state.siklus };
+    const n = { a: datang, b: total, c: pulang, d: belum, e: masalah, s: frasaHari(infoSiklus(state.siklus)) };
 
     let utama, sub;
     if (state.siklus == null) {
@@ -210,14 +288,14 @@
       utama = "Belum ada anggota aktif di Data_Kartu.";
       sub = "Tambahkan anggota dengan status Aktif di Google Sheets.";
     } else if (datang === 0) {
-      utama = "Belum ada anggota yang hadir di siklus {s}.";
+      utama = "Belum ada anggota yang hadir {s}.";
       sub = "{d} anggota belum menempelkan kartu.";
     } else if (belum === 0) {
-      utama = "Semua anggota sudah hadir di siklus {s}.";
+      utama = "Semua anggota sudah hadir {s}.";
       sub = pulang === total ? "{b} anggota sudah menempelkan kartu, dan semuanya sudah pulang."
         : (pulang ? "{b} anggota sudah menempelkan kartu, {c} di antaranya sudah pulang." : "{b} anggota sudah menempelkan kartu.");
     } else {
-      utama = "{a} dari {b} anggota sudah hadir di siklus {s}.";
+      utama = "{a} dari {b} anggota sudah hadir {s}.";
       sub = (pulang ? "{c} di antaranya sudah pulang, " : "") + "{d} belum menempelkan kartu.";
       sub = sub.charAt(0).toUpperCase() + sub.slice(1);
     }
@@ -247,9 +325,12 @@
     if (p.status === "hadir") status = 'Hadir <span class="anggota-jam">sejak ' + jamMenit(p.masuk.waktu) + "</span>";
     else if (p.status === "pulang") status = 'Pulang <span class="anggota-jam">' + (p.masuk ? jamMenit(p.masuk.waktu) + " sampai " : "pukul ") + jamMenit(p.pulang.waktu) + "</span>";
     else status = "Belum hadir";
+    const tombolReset = owner() && p.status !== "belum"
+      ? '<button class="tombol-reset" type="button" data-reset="' + k.id + '" aria-label="Reset presensi ' + esc(k.nama) + '">Reset</button>'
+      : "";
     return (p.offline ? '<span class="tag-offline" title="Tap tersimpan di alat saat WiFi putus, lalu dikirim setelah tersambung lagi">Offline</span>' : "") +
       '<div><p class="anggota-nama">' + esc(k.nama) + '</p><p class="anggota-info">' + esc(k.role) + "</p></div>" +
-      '<p class="anggota-status">' + status + "</p>";
+      '<div class="anggota-bawah"><p class="anggota-status">' + status + "</p>" + tombolReset + "</div>";
   }
 
   function renderPapan(papan) {
@@ -309,7 +390,7 @@
 
   function renderCek(data) {
     const daftar = data.log
-      .filter((e) => e.siklus === state.siklus && bermasalah(e))
+      .filter((e) => e.siklus === state.siklus && (bermasalah(e) || infoKet(e).catatanReset))
       .sort((a, b) => cap(b) - cap(a) || b.no - a.no);
 
     el.daftarCek.innerHTML = daftar.map(function (e) {
@@ -322,6 +403,12 @@
       else if (kunci === "MASUK (DITOLAK)") judul = (nama || "Anggota") + " tap masuk lagi setelah pulang";
       else if (kunci === "MASUK (DITOLAK, LUPA PULANG)") judul = (nama || "Anggota") + " ditolak masuk, belum pulang di siklus lalu";
       else judul = (nama || "Kartu") + ": " + infoKet(e).teks;
+      const info = infoKet(e);
+      if (info.catatanReset) {
+        judul = (nama || "Anggota") + " " + info.teks.charAt(0).toLowerCase() + info.teks.slice(1);
+        const detailReset = (info.alasan ? "Alasan: " + info.alasan + ", " : "") + "pukul " + jamMenit(e.waktu);
+        return '<li class="cek--reset"><strong>' + esc(judul) + "</strong><span>" + esc(detailReset) + "</span></li>";
+      }
       const detail = "UID berakhiran " + e.uid4 + ", pukul " + jamMenit(e.waktu);
       return "<li><strong>" + esc(judul) + "</strong><span>" + esc(detail) + "</span></li>";
     }).join("");
@@ -359,11 +446,12 @@
       let sumber;
       if (/^OFFLINE \(/i.test(e.sumber)) sumber = '<span class="lencana lencana--offline" title="Jam tap tidak tercatat di alat, jadi dipakai jam saat data diterima">Offline, jam sinkron</span>';
       else if (offline(e)) sumber = '<span class="lencana lencana--offline" title="Tersimpan di alat saat WiFi putus, jam sesuai waktu tap">Offline</span>';
+      else if (/^WEB/i.test(e.sumber)) sumber = '<span class="teks-online" title="Perubahan dari dashboard oleh Owner">Web</span>';
       else sumber = '<span class="teks-online">Online</span>';
       return (baru ? '<tr class="baris--baru">' : "<tr>") +
-        '<td class="sel-waktu">' + esc(e.waktu) + "<small>" + esc(tanggalPendek(e.tanggal)) + (semua ? ", siklus " + e.siklus : "") + "</small></td>" +
+        '<td class="sel-waktu">' + esc(e.waktu) + "<small>" + esc(semua ? tanggalHari(e.tanggal) : tanggalPendek(e.tanggal)) + "</small></td>" +
         '<td class="sel-anggota">' + esc(nama) + (sub ? "<small>" + esc(sub) + "</small>" : "") + "</td>" +
-        '<td class="sel-ket"><span class="lencana lencana--' + ket.kelas + '">' + esc(ket.teks) + "</span></td>" +
+        '<td class="sel-ket"><span class="lencana lencana--' + ket.kelas + '">' + esc(ket.teks) + "</span>" + (ket.alasan ? "<small>" + esc(ket.alasan) + "</small>" : "") + "</td>" +
         '<td class="sel-sumber">' + sumber + "</td>" +
         '<td class="sel-uid">' + esc(e.uid4 ? "..." + e.uid4 : "-") + "</td>" +
         "</tr>";
@@ -383,7 +471,7 @@
 
   // ---------- ambil data ----------
   async function muat() {
-    if (state.sedangMuat) return;
+    if (state.sedangMuat) { state.muatLagi = true; return; }
     state.sedangMuat = true;
     el.tandaLive.classList.add("live--muat");
     el.tombolMuat.disabled = true;
@@ -391,6 +479,13 @@
     try {
       const hasil = await api.dashboard(sesi.token);
       if (hasil.status === "success") {
+        const peranBaru = hasil.peran === "Owner" ? "Owner" : "Pengguna";
+        if (hasil.peran && peranBaru !== state.peran) {
+          state.peran = peranBaru;
+          sesi.peran = peranBaru;
+          tulisPeran();
+          if (!owner() && el.dialogReset.open) el.dialogReset.close();
+        }
         state.data = {
           diperbarui: hasil.diperbarui,
           kartu: Array.isArray(hasil.kartu) ? hasil.kartu : [],
@@ -417,6 +512,7 @@
       el.tandaLive.classList.remove("live--muat");
       el.tombolMuat.disabled = false;
       el.tombolMuat.textContent = "Muat ulang";
+      if (state.muatLagi) { state.muatLagi = false; muat(); }
     }
   }
 
@@ -494,6 +590,88 @@
     api.hapusSesi();
     location.href = "index.html?pesan=keluar";
   });
+
+  // ---------- reset presensi (khusus Owner) ----------
+  let tundaInfo;
+  function tampilkanInfo(pesan) {
+    el.bannerInfo.textContent = pesan;
+    el.bannerInfo.hidden = false;
+    clearTimeout(tundaInfo);
+    tundaInfo = setTimeout(function () { el.bannerInfo.hidden = true; }, 6000);
+  }
+
+  function bukaReset(kartuId) {
+    if (!owner() || !state.data) return;
+    const kartu = state.data.kartu.find((k) => k.id === kartuId);
+    if (!kartu) return;
+    state.resetKartu = { kartu: kartu, siklus: state.siklus };
+    el.teksReset.innerHTML = "<strong>" + esc(kartu.nama) + "</strong> kembali berstatus belum hadir " +
+      esc(frasaHari(infoSiklus(state.siklus))) + " dan bisa menempelkan kartu lagi. " +
+      "Tap masuk dan pulangnya tetap ada di riwayat dengan tanda direset.";
+    el.alasanReset.value = "";
+    el.pesanReset.hidden = true;
+    el.setujuReset.disabled = false;
+    el.setujuReset.textContent = "Reset presensi";
+    if (typeof el.dialogReset.showModal === "function") el.dialogReset.showModal();
+    else el.dialogReset.setAttribute("open", "");
+    el.alasanReset.focus();
+  }
+
+  function tutupReset() {
+    if (el.dialogReset.open) el.dialogReset.close();
+    state.resetKartu = null;
+  }
+
+  el.daftarAnggota.addEventListener("click", function (ev) {
+    const btn = ev.target.closest("[data-reset]");
+    if (btn) bukaReset(Number(btn.dataset.reset));
+  });
+
+  el.batalReset.addEventListener("click", tutupReset);
+
+  el.formReset.addEventListener("submit", async function (ev) {
+    ev.preventDefault();
+    const tujuan = state.resetKartu;
+    if (!tujuan) return;
+    el.setujuReset.disabled = true;
+    el.setujuReset.textContent = "Mereset...";
+    el.pesanReset.hidden = true;
+    try {
+      const hasil = await api.reset(sesi.token, {
+        kartuId: tujuan.kartu.id,
+        uid4: tujuan.kartu.uid4,
+        siklus: tujuan.siklus,
+        alasan: el.alasanReset.value.trim()
+      });
+      if (hasil.status === "success") {
+        tutupReset();
+        tampilkanInfo(hasil.message || "Presensi direset.");
+        muat();
+        return;
+      }
+      if (hasil.kode === "SESI") {
+        api.hapusSesi();
+        location.replace("index.html?pesan=sesi");
+        return;
+      }
+      if (hasil.kode === "PERAN") {
+        state.peran = "Pengguna";
+        sesi.peran = "Pengguna";
+        api.simpanSesi(sesi);
+        tulisPeran();
+        render();
+      }
+      el.pesanReset.textContent = hasil.message || "Reset gagal.";
+      el.pesanReset.hidden = false;
+    } catch (err) {
+      el.pesanReset.textContent = err.message;
+      el.pesanReset.hidden = false;
+    }
+    el.setujuReset.disabled = false;
+    el.setujuReset.textContent = "Reset presensi";
+  });
+
+  el.dialogReset.addEventListener("close", function () { state.resetKartu = null; });
 
   // ---------- muat ulang otomatis ----------
   setInterval(function () {

@@ -126,6 +126,7 @@
           token: hasil.token,
           nama: hasil.nama,
           username: hasil.username,
+          peran: hasil.peran || "Pengguna",
           kedaluwarsa: Date.now() + (Number(hasil.berlakuDetik) || 21600) * 1000
         });
         tulisPesan("pesanMasuk", "Berhasil masuk. Membuka dashboard...", "sukses");
@@ -171,7 +172,7 @@
         formDaftar.reset();
         formMasuk.username.value = hasil.username || data.username;
         setPanel("masuk", false);
-        tulisPesan("pesanMasuk", "Akun dibuat. Masukkan kata sandi untuk masuk.", "sukses");
+        tulisPesan("pesanMasuk", (hasil.peran === "Owner" ? "Akun Owner" : hasil.peran === "Pengguna" ? "Akun Pengguna" : "Akun") + " dibuat. Masukkan kata sandi untuk masuk.", "sukses");
         setTimeout(function () { formMasuk.password.focus({ preventScroll: true }); }, kurangiGerak.matches ? 0 : 420);
       } else {
         tulisPesan("pesanDaftar", hasil.message || "Gagal membuat akun.", "galat");

@@ -60,7 +60,7 @@
   async function masuk(username, password) {
     if (DEMO) {
       await jeda(500);
-      return { status: "success", token: "demo", username: username, nama: rapikanNama(username), berlakuDetik: 21600 };
+      return { status: "success", token: "demo", username: username, nama: rapikanNama(username), peran: "Owner", berlakuDetik: 21600 };
     }
     return kirim({ action: "login", username: username, password: password });
   }
@@ -89,6 +89,14 @@
     return kirim({ action: "dashboard", token: token });
   }
 
+  async function reset(token, data) {
+    if (DEMO) {
+      await jeda(450);
+      return window.PresensiDemo ? window.PresensiDemo.reset(data) : { status: "ERROR", message: "Data demo tidak tersedia." };
+    }
+    return kirim(Object.assign({ action: "reset", token: token }, data));
+  }
+
   function jeda(ms) { return new Promise((r) => setTimeout(r, ms)); }
 
   function rapikanNama(u) {
@@ -102,6 +110,7 @@
     daftar: daftar,
     keluar: keluar,
     dashboard: dashboard,
+    reset: reset,
     simpanSesi: simpanSesi,
     ambilSesi: ambilSesi,
     hapusSesi: hapusSesi
