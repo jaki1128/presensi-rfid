@@ -1,5 +1,9 @@
 // =====================================================================
-// GOOGLE APPS SCRIPT - SISTEM PRESENSI RFID (VERSI 2.1)
+// GOOGLE APPS SCRIPT - SISTEM PRESENSI RFID (VERSI 2.2)
+//
+// Aturan lupa PULANG (v2.2): kalau MASUK di siklus sebelumnya tanpa PULANG,
+// tap MASUK di siklus berikutnya ditolak. Tap PULANG dulu untuk menutupnya,
+// lalu MASUK lagi di siklus setelahnya.
 //
 // Sheet:
 //   Data_Kartu : A No | B UID | C Nama | D Role | E NIM | F Status
@@ -60,6 +64,10 @@ function normalUID(nilai) {
 function samaUID(a, b) {
   return normalUID(a).replace(/^0+/, "") === normalUID(b).replace(/^0+/, "");
 }
+
+// Keterangan untuk aturan lupa PULANG
+const KET_TOLAK_LUPA = "MASUK (DITOLAK, LUPA PULANG)";
+const KET_TUTUP = "PULANG (TUTUP SIKLUS LALU)";
 
 function tanganiPresensi(data) {
   const lock = LockService.getScriptLock();
@@ -134,19 +142,40 @@ function tanganiPresensi(data) {
       });
     }
 
-    // Cek riwayat presensi pada siklus ini
+    // Cek riwayat presensi kartu ini
+    // - sudahMasuk / sudahPulang / sudahTutup : di siklus ini
+    // - masukTerakhir  : siklus terakhir (sebelum siklus ini) dengan MASUK berhasil
+    // - pulangPerSiklus: siklus yang sudah ditutup dengan PULANG
+    // - tutupPerSiklus : siklus tempat tunggakan lupa PULANG dilunasi
     const logRows = logSheet.getDataRange().getValues();
     let sudahMasuk = false;
     let sudahPulang = false;
+    let sudahTutup = false;
+    let masukTerakhir = 0;
+    const pulangPerSiklus = {};
+    const tutupPerSiklus = [];
 
     for (let i = 1; i < logRows.length; i++) {
-      const modeLog = String(logRows[i][7] || "").trim().toUpperCase();
+      if (!samaUID(logRows[i][3], uid)) continue;
+      const ketLog = String(logRows[i][7] || "").trim().toUpperCase();
       const siklusLog = Number(logRows[i][8]);
-      if (samaUID(logRows[i][3], uid) && siklusLog === siklus) {
-        if (modeLog === "MASUK") sudahMasuk = true;
-        if (modeLog === "PULANG") sudahPulang = true;
+
+      if (siklusLog === siklus) {
+        if (ketLog === "MASUK") sudahMasuk = true;
+        if (ketLog === "PULANG") sudahPulang = true;
+        if (ketLog === KET_TUTUP) sudahTutup = true;
+      } else if (siklusLog < siklus) {
+        if (ketLog === "MASUK" && siklusLog > masukTerakhir) masukTerakhir = siklusLog;
+        if (ketLog === "PULANG") pulangPerSiklus[siklusLog] = true;
+        if (ketLog === KET_TUTUP) tutupPerSiklus.push(siklusLog);
       }
     }
+
+    // Tunggakan: MASUK di siklus sebelumnya tanpa PULANG,
+    // dan belum ditutup dengan tap PULANG di siklus setelahnya.
+    const tunggakan = masukTerakhir > 0 &&
+      !pulangPerSiklus[masukTerakhir] &&
+      !tutupPerSiklus.some((s) => s > masukTerakhir);
 
     // Validasi mode MASUK
     if (mode === "MASUK") {
@@ -156,7 +185,30 @@ function tanganiPresensi(data) {
           uid, nama, role, nim,
           status: "Ditolak",
           mode: "MASUK",
-          message: "Siklus ini sudah selesai."
+          message: "Siklus selesai"
+        });
+      }
+
+      // Siklus ini dipakai untuk melunasi lupa PULANG, MASUK baru bisa di siklus berikutnya
+      if (sudahTutup) {
+        simpanPresensi(catatan, nama, role, nim, KET_TOLAK_LUPA);
+        return buatRespons({
+          uid, nama, role, nim,
+          status: "Ditolak",
+          mode: "MASUK",
+          message: "Siklus brkt saja"
+        });
+      }
+
+      // Lupa PULANG di siklus sebelumnya: MASUK ditolak sampai tap PULANG dulu
+      if (tunggakan && !sudahMasuk) {
+        simpanPresensi(catatan, nama, role, nim, KET_TOLAK_LUPA);
+        return buatRespons({
+          uid, nama, role, nim,
+          status: "Ditolak",
+          mode: "MASUK",
+          message: "Lupa PULANG lalu",
+          siklusTertunggak: masukTerakhir
         });
       }
 
@@ -175,6 +227,28 @@ function tanganiPresensi(data) {
     }
 
     // Validasi mode PULANG
+    // Belum MASUK di siklus ini tapi punya tunggakan lupa PULANG:
+    // tap PULANG ini menutup tunggakan, MASUK baru bisa di siklus berikutnya
+    if (!sudahMasuk && sudahTutup) {
+      simpanPresensi(catatan, nama, role, nim, "PULANG (ULANG)");
+      return buatRespons({
+        uid, nama, role, nim,
+        status: "SudahPulang",
+        mode: "PULANG",
+        message: "Presensi pulang sudah tercatat."
+      });
+    }
+
+    if (!sudahMasuk && tunggakan) {
+      simpanPresensi(catatan, nama, role, nim, KET_TUTUP);
+      return buatRespons({
+        uid, nama, role, nim,
+        status: "Berhasil",
+        mode: "PULANG",
+        message: "Tunggakan siklus " + masukTerakhir + " ditutup."
+      });
+    }
+
     if (!sudahMasuk) {
       simpanPresensi(catatan, nama, role, nim, "PULANG (BELUM MASUK)");
       return buatRespons({

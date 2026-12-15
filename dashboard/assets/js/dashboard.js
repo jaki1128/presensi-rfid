@@ -19,6 +19,8 @@
     "PULANG (ULANG)": { teks: "Pulang ulang", kelas: "ulang" },
     "PULANG (BELUM MASUK)": { teks: "Pulang tanpa masuk", kelas: "masalah" },
     "MASUK (DITOLAK)": { teks: "Masuk ditolak", kelas: "masalah" },
+    "MASUK (DITOLAK, LUPA PULANG)": { teks: "Masuk ditolak, lupa pulang", kelas: "masalah" },
+    "PULANG (TUTUP SIKLUS LALU)": { teks: "Pulang menutup siklus lalu", kelas: "ulang" },
     "TIDAK TERDAFTAR": { teks: "Kartu tidak terdaftar", kelas: "masalah" },
     "NONAKTIF": { teks: "Kartu nonaktif", kelas: "masalah" }
   };
@@ -318,6 +320,7 @@
       else if (kunci === "NONAKTIF") judul = (nama || "Kartu") + ": kartu nonaktif";
       else if (kunci === "PULANG (BELUM MASUK)") judul = (nama || "Anggota") + " tap pulang sebelum masuk";
       else if (kunci === "MASUK (DITOLAK)") judul = (nama || "Anggota") + " tap masuk lagi setelah pulang";
+      else if (kunci === "MASUK (DITOLAK, LUPA PULANG)") judul = (nama || "Anggota") + " ditolak masuk, belum pulang di siklus lalu";
       else judul = (nama || "Kartu") + ": " + infoKet(e).teks;
       const detail = "UID berakhiran " + e.uid4 + ", pukul " + jamMenit(e.waktu);
       return "<li><strong>" + esc(judul) + "</strong><span>" + esc(detail) + "</span></li>";
