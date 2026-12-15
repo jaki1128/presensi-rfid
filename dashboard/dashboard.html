@@ -38,7 +38,7 @@
     </a>
 
     <div class="bilah-kontrol">
-      <label class="label-siklus" for="pilihSiklus">Siklus</label>
+      <label class="label-siklus" for="pilihSiklus">Hari</label>
       <select class="pilih" id="pilihSiklus" disabled>
         <option>Memuat...</option>
       </select>
@@ -51,12 +51,14 @@
 
     <div class="bilah-akun">
       <span class="nama-pengguna" id="namaPengguna"></span>
+      <span class="peran" id="peranPengguna" hidden></span>
       <button class="tombol tombol--sekunder tombol--kecil" type="button" id="tombolKeluar">Keluar</button>
     </div>
   </header>
 
   <main class="dasbor" id="isi">
     <p class="banner banner--galat" id="bannerGalat" role="alert" hidden></p>
+    <p class="banner banner--info" id="bannerInfo" role="status" hidden></p>
     <p class="banner banner--demo" id="bannerDemo" hidden>
       Mode demo: ini data contoh, dan beberapa anggota menempelkan kartu setiap kali data dimuat ulang.
       Isi API_URL di assets/js/config.js untuk memakai data dari Google Sheets.
@@ -116,7 +118,7 @@
           </div>
           <label class="centang">
             <input type="checkbox" id="semuaSiklus">
-            Semua siklus
+            Semua hari
           </label>
         </div>
 
@@ -140,12 +142,28 @@
 
       <aside class="cek kaca" aria-labelledby="judulCek">
         <h2 id="judulCek">Perlu dicek</h2>
-        <p class="cek-lead">Tap yang ditolak alat di siklus ini.</p>
+        <p class="cek-lead">Tap yang ditolak alat dan presensi yang direset Owner pada hari yang dipilih.</p>
         <ul class="daftar-cek" id="daftarCek"></ul>
-        <p class="kosong" id="cekKosong" hidden>Tidak ada tap yang ditolak di siklus ini.</p>
+        <p class="kosong" id="cekKosong" hidden>Tidak ada yang perlu dicek pada hari ini.</p>
       </aside>
     </div>
   </main>
+
+  <dialog class="dialog kaca" id="dialogReset" aria-labelledby="judulReset">
+    <form method="dialog" class="dialog-isi" id="formReset">
+      <h2 id="judulReset">Reset presensi</h2>
+      <p class="dialog-teks" id="teksReset"></p>
+      <div class="isian">
+        <label for="alasanReset">Alasan</label>
+        <input id="alasanReset" name="alasan" type="text" maxlength="60" placeholder="Contoh: titip absen" autocomplete="off">
+      </div>
+      <p class="dialog-pesan" id="pesanReset" role="alert" hidden></p>
+      <div class="dialog-aksi">
+        <button class="tombol tombol--sekunder tombol--kecil" type="button" id="batalReset">Batal</button>
+        <button class="tombol tombol--bahaya tombol--kecil" type="submit" id="setujuReset">Reset presensi</button>
+      </div>
+    </form>
+  </dialog>
 
   <script src="assets/js/config.js"></script>
   <script src="assets/js/demo.js"></script>
