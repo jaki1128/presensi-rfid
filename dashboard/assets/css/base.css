@@ -1,0 +1,409 @@
+/* =====================================================================
+   Presensi RFID - token, kaca (liquid glass), tombol, input
+   ===================================================================== */
+
+/* Font disimpan di repo sendiri: tidak bergantung pada Google Fonts */
+@font-face {
+  font-family: "Plus Jakarta Sans";
+  font-style: normal;
+  font-weight: 400;
+  font-display: swap;
+  src: url("../fonts/plus-jakarta-sans-latin-400-normal.woff2") format("woff2");
+}
+@font-face {
+  font-family: "Plus Jakarta Sans";
+  font-style: normal;
+  font-weight: 500;
+  font-display: swap;
+  src: url("../fonts/plus-jakarta-sans-latin-500-normal.woff2") format("woff2");
+}
+@font-face {
+  font-family: "Plus Jakarta Sans";
+  font-style: normal;
+  font-weight: 600;
+  font-display: swap;
+  src: url("../fonts/plus-jakarta-sans-latin-600-normal.woff2") format("woff2");
+}
+@font-face {
+  font-family: "Plus Jakarta Sans";
+  font-style: normal;
+  font-weight: 700;
+  font-display: swap;
+  src: url("../fonts/plus-jakarta-sans-latin-700-normal.woff2") format("woff2");
+}
+
+:root {
+  --ink: #0f1d3a;
+  --ink-2: #43536e;
+  --ink-3: #65748e;
+  --kabut: #e3ebf8;
+  --biru: #1f68e0;
+  --biru-gelap: #1853bb;
+  --biru-lembut: #d9e7fd;
+  --nila: #3036a0;
+  --nila-lembut: #e2e3f7;
+  --kobalt: #2f55d4;
+  --kobalt-lembut: #dbe3fb;
+  --amber: #a8680f;
+  --amber-lembut: #f7e6c6;
+  --merah: #b33a33;
+  --merah-lembut: #f5dcda;
+
+  --r-besar: 30px;
+  --r-sedang: 20px;
+  --r-kecil: 12px;
+  /* ---------- motion ----------
+     Durasi: umpan balik kecil 90-120 ms, perubahan isi 200-320 ms,
+     perpindahan panel besar 700-800 ms. Pegas dibuat dengan linear()
+     (Chrome 113, Firefox 112, Safari 17.2); browser lama memakai cadangan. */
+  --ease: cubic-bezier(.65, 0, .25, 1);
+  --ease-standar: cubic-bezier(.2, 0, 0, 1);
+  --ease-masuk: cubic-bezier(.05, .7, .1, 1);
+  --ease-keluar: cubic-bezier(.3, 0, .8, .15);
+  --pegas: var(--ease);
+  --pegas-lenting: cubic-bezier(.34, 1.4, .64, 1);
+  --cepat: 120ms;
+  --sedang: 240ms;
+  --lambat: 320ms;
+  --bayangan: 0 24px 60px -28px rgba(15, 29, 58, .45);
+
+  --font: "Plus Jakarta Sans", system-ui, -apple-system, "Segoe UI", sans-serif;
+  color-scheme: light;
+}
+
+/* Pegas halus (redaman 0.78, lewat sasaran 2%) dan pegas lenting (redaman 0.6, 9%) */
+@supports (transition-timing-function: linear(0, 1)) {
+  :root {
+    --pegas: linear(0, 0.019, 0.069, 0.139, 0.221, 0.309, 0.397, 0.484, 0.565, 0.64, 0.707, 0.766, 0.818, 0.862, 0.899, 0.929, 0.954, 0.973, 0.988, 1, 1.008, 1.014, 1.017, 1.019, 1.02, 1.02, 1.019, 1.018, 1.016, 1.014, 1.012, 1.011, 1.009, 1.008, 1.006, 1.005, 1);
+    --pegas-lenting: linear(0, 0.032, 0.115, 0.23, 0.36, 0.493, 0.621, 0.737, 0.837, 0.92, 0.984, 1.032, 1.065, 1.084, 1.093, 1.094, 1.089, 1.08, 1.068, 1.056, 1.043, 1.031, 1.021, 1.012, 1.005, 0.999, 0.996, 0.993, 0.992, 0.991, 0.991, 0.992, 0.993, 0.994, 0.995, 0.996, 1);
+  }
+}
+
+/* Posisi cahaya pada kaca (mengikuti kursor). Didaftarkan supaya bisa dianimasikan. */
+@property --cx { syntax: "<percentage>"; inherits: true; initial-value: 22%; }
+@property --cy { syntax: "<percentage>"; inherits: true; initial-value: 0%; }
+@property --nyala { syntax: "<number>"; inherits: true; initial-value: 0; }
+
+/* Perpindahan halus antara halaman masuk dan dashboard (Chrome 126, Safari 18.2).
+   Browser lain langsung pindah halaman seperti biasa. */
+@view-transition { navigation: auto; }
+::view-transition-old(root) { animation: vt-keluar 220ms var(--ease-keluar) both; }
+::view-transition-new(root) { animation: vt-masuk 520ms var(--ease-masuk) both; }
+@keyframes vt-keluar { to { opacity: 0; transform: scale(.985); filter: blur(6px); } }
+@keyframes vt-masuk { from { opacity: 0; transform: translateY(14px) scale(1.01); filter: blur(4px); } }
+
+*, *::before, *::after { box-sizing: border-box; }
+
+html { -webkit-text-size-adjust: 100%; }
+
+body {
+  margin: 0;
+  min-height: 100vh;
+  font-family: var(--font);
+  font-size: 15px;
+  line-height: 1.5;
+  color: var(--ink);
+  background: var(--kabut);
+  font-feature-settings: "tnum" 1;
+  -webkit-font-smoothing: antialiased;
+}
+
+h1, h2, h3, p { margin: 0; }
+
+/* ---------------------------------------------------------------------
+   Latar bergerak: cahaya biru yang mengalir pelan di belakang kaca.
+   Gerakannya dibuat bertahap 20 kali per detik (steps) supaya kaca
+   tidak perlu digambar ulang 60 kali per detik. Karena geraknya sangat
+   pelan, tetap terlihat halus.
+   --------------------------------------------------------------------- */
+.latar {
+  position: fixed;
+  inset: 0;
+  z-index: -1;
+  overflow: hidden;
+  pointer-events: none;
+  background: var(--kabut);
+}
+
+.latar span {
+  position: absolute;
+  width: 64vmax;
+  height: 64vmax;
+  border-radius: 50%;
+  will-change: transform;
+  animation-direction: alternate;
+  animation-iteration-count: infinite;
+  /* refraksi.js menyamakan waktu animasi antarhalaman, jadi latar tidak "melompat" */
+  animation-delay: var(--latar-mulai, 0s);
+}
+.latar span:nth-child(1) {
+  left: -18vmax; top: -22vmax;
+  background: radial-gradient(closest-side, rgba(84, 160, 245, .7), rgba(84, 160, 245, 0));
+  animation-name: alir-1; animation-duration: 18s; animation-timing-function: steps(360);
+}
+.latar span:nth-child(2) {
+  right: -20vmax; bottom: -26vmax;
+  background: radial-gradient(closest-side, rgba(47, 91, 224, .55), rgba(47, 91, 224, 0));
+  animation-name: alir-2; animation-duration: 22s; animation-timing-function: steps(440);
+}
+.latar span:nth-child(3) {
+  right: -10vmax; top: -30vmax;
+  width: 52vmax; height: 52vmax;
+  background: radial-gradient(closest-side, rgba(110, 112, 230, .42), rgba(110, 112, 230, 0));
+  animation-name: alir-3; animation-duration: 26s; animation-timing-function: steps(520);
+}
+.latar span:nth-child(4) {
+  left: -8vmax; bottom: -30vmax;
+  width: 50vmax; height: 50vmax;
+  background: radial-gradient(closest-side, rgba(96, 205, 240, .5), rgba(96, 205, 240, 0));
+  animation-name: alir-4; animation-duration: 20s; animation-timing-function: steps(400);
+}
+
+@keyframes alir-1 { to { transform: translate(24vmax, 14vmax) scale(1.12); } }
+@keyframes alir-2 { to { transform: translate(-26vmax, -12vmax) scale(.9); } }
+@keyframes alir-3 { to { transform: translate(-20vmax, 22vmax) scale(1.15); } }
+@keyframes alir-4 { to { transform: translate(28vmax, -10vmax) scale(1.1); } }
+
+/* Garis medan RFID samar di kiri bawah */
+.latar::after {
+  content: "";
+  position: absolute;
+  left: -380px;
+  bottom: -420px;
+  width: 1400px;
+  height: 1400px;
+  background: url("../media/garis-medan.svg") center / contain no-repeat;
+}
+
+/* Gelombang yang keluar dari pembaca kartu (hanya di halaman masuk) */
+.latar i {
+  position: absolute;
+  left: -480px;      /* pusat di 320px dari kiri  */
+  bottom: -520px;    /* pusat di 280px dari bawah */
+  width: 1600px;
+  height: 1600px;
+  transform: scale(.04);
+  border-radius: 50%;
+  border: 2px solid rgba(31, 104, 224, .45);
+  opacity: 0;
+  animation: gelombang 7.5s cubic-bezier(.2, .6, .35, 1) infinite;
+}
+.latar i:nth-of-type(2) { animation-delay: 2.5s; }
+.latar i:nth-of-type(3) { animation-delay: 5s; }
+
+@keyframes gelombang {
+  0% { transform: scale(.04); opacity: 0; }
+  8% { opacity: .9; }
+  100% { transform: scale(1); opacity: 0; }
+}
+
+a { color: var(--kobalt); }
+
+[hidden] { display: none !important; }
+
+.sr-only {
+  position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px;
+  overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0;
+}
+
+.svg-filter { position: absolute; width: 0; height: 0; overflow: hidden; }
+
+/* ---------------------------------------------------------------------
+   Liquid glass
+   lapisan 1 (::before) : backdrop blur + refraksi SVG (Chrome/Edge)
+   lapisan 2 (bg)       : tint tipis
+   lapisan 3 (::after)  : tepi kaca + kilau
+   --------------------------------------------------------------------- */
+.kaca {
+  position: relative;
+  isolation: isolate;
+  border-radius: var(--r-besar);
+  background: rgba(255, 255, 255, .22);
+  box-shadow: var(--bayangan);
+}
+
+.kaca::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  border-radius: inherit;
+  -webkit-backdrop-filter: blur(20px) saturate(175%);
+  backdrop-filter: blur(20px) saturate(175%);
+}
+
+/* Refraksi hanya di browser Chromium (kelas .refraksi dipasang oleh skrip di <head>).
+   Browser lain tetap mendapat kaca buram biasa. */
+.refraksi .kaca::before {
+  backdrop-filter: blur(4px) var(--lg-peta, url(#lg-refraksi)) saturate(180%);
+}
+.refraksi .kaca--halus::before {
+  backdrop-filter: blur(6px) var(--lg-peta, url(#lg-refraksi-halus)) saturate(180%);
+}
+
+.kaca::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  border-radius: inherit;
+  pointer-events: none;
+  box-shadow:
+    inset 1.5px 1.5px 0 rgba(255, 255, 255, .75),
+    inset -1px -1px 0 rgba(255, 255, 255, .28),
+    inset 0 0 0 1px rgba(255, 255, 255, .35);
+  background:
+    /* kilau yang mengikuti kursor (diatur refraksi.js lewat --cx dan --cy) */
+    radial-gradient(520px circle at var(--cx) var(--cy),
+      rgba(255, 255, 255, calc(.16 + .2 * var(--nyala))), rgba(255, 255, 255, 0) 60%),
+    linear-gradient(140deg,
+      rgba(255, 255, 255, .38) 0%,
+      rgba(255, 255, 255, 0) 32%,
+      rgba(255, 255, 255, 0) 68%,
+      rgba(255, 255, 255, .14) 100%);
+}
+
+.kaca {
+  transition: --cx 900ms var(--ease-masuk), --cy 900ms var(--ease-masuk), --nyala 600ms var(--ease-standar);
+}
+
+/* Kaca gelap di atas video */
+.kaca--gelap { background: rgba(255, 255, 255, .12); box-shadow: none; }
+.kaca--gelap::before,
+.refraksi .kaca--gelap::before {
+  -webkit-backdrop-filter: blur(12px) saturate(160%);
+  backdrop-filter: blur(12px) saturate(160%);
+}
+.kaca--gelap::after {
+  box-shadow:
+    inset 1.5px 1.5px 0 rgba(255, 255, 255, .55),
+    inset -1px -1px 0 rgba(255, 255, 255, .18),
+    inset 0 0 0 1px rgba(255, 255, 255, .25);
+}
+
+/* ---------------------------------------------------------------------
+   Tombol
+   --------------------------------------------------------------------- */
+.tombol {
+  appearance: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 46px;
+  padding: 0 22px;
+  border: 0;
+  border-radius: 999px;
+  font: 600 15px/1 var(--font);
+  color: #fff;
+  background: var(--biru);
+  cursor: pointer;
+  /* ditekan: cepat mengecil; dilepas: memantul kembali dengan pegas */
+  transition: background-color var(--cepat), transform 520ms var(--pegas-lenting);
+}
+.tombol:hover { background: var(--biru-gelap); }
+.tombol:active { transform: scale(.96); transition-duration: var(--cepat), 90ms; }
+.tombol[disabled] { opacity: .6; cursor: progress; }
+
+.tombol--kaca {
+  color: #fff;
+  background: rgba(255, 255, 255, .14);
+}
+.tombol--kaca:hover { background: rgba(255, 255, 255, .24); }
+
+.tombol--sekunder {
+  color: var(--ink);
+  background: rgba(255, 255, 255, .55);
+  box-shadow: inset 0 0 0 1px rgba(15, 29, 58, .12);
+}
+.tombol--sekunder:hover { background: rgba(255, 255, 255, .8); }
+
+.tombol--kecil { min-height: 38px; padding: 0 16px; font-size: 14px; }
+
+:focus-visible {
+  outline: 3px solid var(--kobalt);
+  outline-offset: 3px;
+}
+
+/* ---------------------------------------------------------------------
+   Input
+   --------------------------------------------------------------------- */
+.isian { display: grid; gap: 6px; }
+
+.isian label {
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--ink);
+}
+
+.isian input,
+.pilih {
+  width: 100%;
+  min-height: 46px;
+  padding: 0 14px;
+  border: 1px solid rgba(15, 29, 58, .16);
+  border-radius: var(--r-kecil);
+  font: 500 15px var(--font);
+  color: var(--ink);
+  background: rgba(255, 255, 255, .62);
+  transition: border-color .2s, box-shadow .2s, background-color .2s;
+}
+.isian input::placeholder { color: var(--ink-3); }
+.isian input:focus,
+.pilih:focus {
+  outline: none;
+  border-color: var(--biru);
+  background: rgba(255, 255, 255, .85);
+  box-shadow: 0 0 0 3px rgba(31, 104, 224, .22);
+}
+.isian input[aria-invalid="true"] { border-color: var(--merah); }
+
+/* Isian yang salah bergoyang sekali */
+.goyang { animation: goyang 360ms var(--ease-standar); }
+@keyframes goyang {
+  0%, 100% { transform: translateX(0); }
+  20% { transform: translateX(-6px); }
+  45% { transform: translateX(5px); }
+  70% { transform: translateX(-3px); }
+}
+
+.isian .bantuan { font-size: 13px; color: var(--ink-2); }
+
+.sandi { position: relative; }
+.sandi input { padding-right: 76px; }
+.sandi button {
+  position: absolute;
+  top: 50%;
+  right: 6px;
+  transform: translateY(-50%);
+  min-height: 34px;
+  padding: 0 12px;
+  border: 0;
+  border-radius: 8px;
+  font: 600 13px var(--font);
+  color: var(--kobalt);
+  background: transparent;
+  cursor: pointer;
+}
+.sandi button:hover { background: var(--kobalt-lembut); }
+
+/* Pesan formulir */
+.pesan {
+  min-height: 22px;
+  font-size: 14px;
+  font-weight: 500;
+}
+.pesan--galat { color: var(--merah); }
+.pesan--sukses { color: var(--biru-gelap); }
+
+@media (prefers-reduced-motion: reduce) {
+  .latar span { animation: none; }
+  .latar i { display: none; }
+  ::view-transition-group(*),
+  ::view-transition-old(*),
+  ::view-transition-new(*) { animation: none !important; }
+  *, *::before, *::after {
+    animation-duration: .01ms !important;
+    transition-duration: .01ms !important;
+  }
+}

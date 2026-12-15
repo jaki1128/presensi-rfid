@@ -1,0 +1,134 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Masuk - Presensi RFID</title>
+  <meta name="description" content="Dashboard presensi anggota organisasi berbasis kartu RFID dan ESP32.">
+  <link rel="icon" href="assets/media/favicon.svg" type="image/svg+xml">
+  <link rel="preload" href="assets/fonts/plus-jakarta-sans-latin-600-normal.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="assets/css/base.css">
+  <link rel="stylesheet" href="assets/css/auth.css">
+  <script src="assets/js/refraksi.js"></script>
+</head>
+<body class="halaman-auth">
+
+  <div class="latar" aria-hidden="true">
+    <span></span><span></span><span></span><span></span>
+    <i></i><i></i><i></i>
+  </div>
+
+  <!-- Filter refraksi liquid glass (dipakai oleh .kaca di Chrome/Edge) -->
+  <svg class="svg-filter" aria-hidden="true" focusable="false">
+    <filter id="lg-refraksi" x="0%" y="0%" width="100%" height="100%" color-interpolation-filters="sRGB">
+      <feTurbulence type="fractalNoise" baseFrequency="0.006 0.009" numOctaves="2" seed="11" result="noise"/>
+      <feGaussianBlur in="noise" stdDeviation="2.5" result="peta"/>
+      <feDisplacementMap in="SourceGraphic" in2="peta" scale="38" xChannelSelector="R" yChannelSelector="G"/>
+    </filter>
+  </svg>
+
+  <header class="kepala-halaman">
+    <div class="matkul">
+      <p class="matkul-nama">Mikroprosesor dan Mikrokontroler</p>
+      <p class="matkul-sub">Tugas Akhir: Sistem Presensi RFID</p>
+    </div>
+    <!-- Letakkan file logo resmi UB di assets/media/logo-ub.png. Jika file belum ada, gambar ini disembunyikan. -->
+    <img class="logo-ub" src="assets/media/logo-ub.png" alt="Logo Universitas Brawijaya" height="52" onerror="this.hidden = true">
+  </header>
+
+  <main class="panggung">
+    <div class="slider kaca" id="slider" data-panel="masuk">
+
+      <!-- Formulir registrasi -->
+      <section class="formulir formulir--daftar" aria-labelledby="judul-daftar">
+        <form id="formDaftar" novalidate>
+          <h1 id="judul-daftar">Buat akun</h1>
+          <p class="lead">Untuk pengurus yang memantau presensi. Kode akses didapat dari ketua atau sekretaris organisasi.</p>
+
+          <div class="isian">
+            <label for="daftarNama">Nama lengkap</label>
+            <input id="daftarNama" name="nama" type="text" autocomplete="name" maxlength="60" required>
+          </div>
+          <div class="isian">
+            <label for="daftarUsername">Username</label>
+            <input id="daftarUsername" name="username" type="text" autocomplete="username" autocapitalize="none" spellcheck="false" maxlength="30" required aria-describedby="bantuUsername">
+            <span class="bantuan" id="bantuUsername">Huruf kecil, angka, titik, garis bawah, atau strip.</span>
+          </div>
+          <div class="isian">
+            <label for="daftarSandi">Kata sandi</label>
+            <div class="sandi">
+              <input id="daftarSandi" name="password" type="password" autocomplete="new-password" minlength="8" required aria-describedby="bantuSandi">
+              <button type="button" aria-pressed="false" aria-controls="daftarSandi">Lihat</button>
+            </div>
+            <span class="bantuan" id="bantuSandi">Minimal 8 karakter.</span>
+          </div>
+          <div class="isian">
+            <label for="daftarKode">Kode akses</label>
+            <input id="daftarKode" name="kodeAkses" type="text" autocomplete="off" autocapitalize="none" spellcheck="false" required>
+          </div>
+
+          <p class="pesan" id="pesanDaftar" role="status" aria-live="polite"></p>
+          <button class="tombol" type="submit">Buat akun</button>
+          <p class="ganti">Sudah punya akun? <button type="button" class="tautan" data-ke="masuk">Masuk</button></p>
+        </form>
+      </section>
+
+      <!-- Formulir masuk -->
+      <section class="formulir formulir--masuk" aria-labelledby="judul-masuk">
+        <form id="formMasuk" novalidate>
+          <h1 id="judul-masuk">Masuk</h1>
+          <p class="lead">Lihat siapa saja yang sudah menempelkan kartu hari ini.</p>
+
+          <div class="isian">
+            <label for="masukUsername">Username</label>
+            <input id="masukUsername" name="username" type="text" autocomplete="username" autocapitalize="none" spellcheck="false" required>
+          </div>
+          <div class="isian">
+            <label for="masukSandi">Kata sandi</label>
+            <div class="sandi">
+              <input id="masukSandi" name="password" type="password" autocomplete="current-password" required>
+              <button type="button" aria-pressed="false" aria-controls="masukSandi">Lihat</button>
+            </div>
+          </div>
+
+          <p class="pesan" id="pesanMasuk" role="status" aria-live="polite"></p>
+          <button class="tombol" type="submit">Masuk</button>
+          <p class="ganti">Belum punya akun? <button type="button" class="tautan" data-ke="daftar">Buat akun</button></p>
+        </form>
+      </section>
+
+      <!-- Panel geser: satu video hujan yang ikut bergeser dan terus diputar,
+           teks di atasnya berganti saat panel digeser -->
+      <div class="overlay-wrap">
+        <video class="video-panel" src="assets/media/panel-hujan.mp4" poster="assets/media/panel-hujan.jpg"
+               muted loop playsinline preload="auto" aria-hidden="true"></video>
+        <div class="overlay">
+          <div class="overlay-panel overlay-kiri">
+            <div class="ubin-isi">
+              <h2>Sudah punya akun?</h2>
+              <p>Masuk untuk memantau presensi anggota secara langsung.</p>
+              <button class="tombol tombol--kaca kaca kaca--gelap" type="button" data-ke="masuk">Masuk</button>
+            </div>
+          </div>
+          <div class="overlay-panel overlay-kanan">
+            <div class="ubin-isi">
+              <h2>Belum punya akun?</h2>
+              <p>Buat akun pengurus dengan kode akses dari organisasi.</p>
+              <button class="tombol tombol--kaca kaca kaca--gelap" type="button" data-ke="daftar">Buat akun</button>
+            </div>
+          </div>
+        </div>
+      </div>
+
+    </div>
+
+    <p class="catatan-demo" id="catatanDemo" hidden>
+      Mode demo aktif karena API_URL di config.js belum diisi. Masuk dengan username dan kata sandi apa saja. Kode akses demo: DEMO.
+    </p>
+  </main>
+
+  <script src="assets/js/config.js"></script>
+  <script src="assets/js/api.js"></script>
+  <script src="assets/js/auth.js"></script>
+</body>
+</html>

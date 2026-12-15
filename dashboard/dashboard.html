@@ -1,0 +1,155 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Dashboard - Presensi RFID</title>
+  <link rel="icon" href="assets/media/favicon.svg" type="image/svg+xml">
+  <link rel="preload" href="assets/fonts/plus-jakarta-sans-latin-600-normal.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="assets/css/base.css">
+  <link rel="stylesheet" href="assets/css/dashboard.css">
+  <script src="assets/js/refraksi.js"></script>
+</head>
+<body class="halaman-dasbor">
+
+  <div class="latar" aria-hidden="true">
+    <span></span><span></span><span></span><span></span>
+  </div>
+
+  <svg class="svg-filter" aria-hidden="true" focusable="false">
+    <filter id="lg-refraksi" x="0%" y="0%" width="100%" height="100%" color-interpolation-filters="sRGB">
+      <feTurbulence type="fractalNoise" baseFrequency="0.006 0.009" numOctaves="2" seed="11" result="noise"/>
+      <feGaussianBlur in="noise" stdDeviation="2.5" result="peta"/>
+      <feDisplacementMap in="SourceGraphic" in2="peta" scale="30" xChannelSelector="R" yChannelSelector="G"/>
+    </filter>
+    <filter id="lg-refraksi-halus" x="0%" y="0%" width="100%" height="100%" color-interpolation-filters="sRGB">
+      <feTurbulence type="fractalNoise" baseFrequency="0.012 0.03" numOctaves="1" seed="4" result="noise"/>
+      <feGaussianBlur in="noise" stdDeviation="1.5" result="peta"/>
+      <feDisplacementMap in="SourceGraphic" in2="peta" scale="16" xChannelSelector="R" yChannelSelector="G"/>
+    </filter>
+  </svg>
+
+  <a class="lewati" href="#isi">Langsung ke isi</a>
+
+  <header class="bilah kaca kaca--halus">
+    <a class="merek" href="dashboard.html">
+      <img src="assets/media/favicon.svg" alt="" width="28" height="28">
+      <span>Presensi RFID</span>
+    </a>
+
+    <div class="bilah-kontrol">
+      <label class="label-siklus" for="pilihSiklus">Siklus</label>
+      <select class="pilih" id="pilihSiklus" disabled>
+        <option>Memuat...</option>
+      </select>
+      <p class="diperbarui">
+        <span class="live live--muat" id="tandaLive" title="Data dimuat ulang otomatis"></span>
+        <span id="diperbarui" aria-live="polite">Memuat data...</span>
+      </p>
+      <button class="tombol tombol--sekunder tombol--kecil" type="button" id="tombolMuat">Muat ulang</button>
+    </div>
+
+    <div class="bilah-akun">
+      <span class="nama-pengguna" id="namaPengguna"></span>
+      <button class="tombol tombol--sekunder tombol--kecil" type="button" id="tombolKeluar">Keluar</button>
+    </div>
+  </header>
+
+  <main class="dasbor" id="isi">
+    <p class="banner banner--galat" id="bannerGalat" role="alert" hidden></p>
+    <p class="banner banner--demo" id="bannerDemo" hidden>
+      Mode demo: ini data contoh, dan beberapa anggota menempelkan kartu setiap kali data dimuat ulang.
+      Isi API_URL di assets/js/config.js untuk memakai data dari Google Sheets.
+    </p>
+
+    <section class="ringkas" aria-labelledby="kalimatUtama">
+      <h1 id="kalimatUtama">Memuat data presensi...</h1>
+      <p class="kalimat-sub" id="kalimatSub"></p>
+      <div class="pita" id="pita" aria-hidden="true">
+        <span class="pita-hadir"></span>
+        <span class="pita-pulang"></span>
+      </div>
+    </section>
+
+    <section class="papan kaca" aria-labelledby="judulPapan">
+      <div class="kepala-panel">
+        <h2 id="judulPapan">Papan hadir</h2>
+        <div class="saring" role="group" aria-label="Tampilkan anggota">
+          <button type="button" data-status="semua" aria-pressed="true">Semua <span class="jumlah" data-jumlah="semua">0</span></button>
+          <button type="button" data-status="hadir" aria-pressed="false"><span class="titik titik--hadir"></span>Hadir <span class="jumlah" data-jumlah="hadir">0</span></button>
+          <button type="button" data-status="pulang" aria-pressed="false"><span class="titik titik--pulang"></span>Sudah pulang <span class="jumlah" data-jumlah="pulang">0</span></button>
+          <button type="button" data-status="belum" aria-pressed="false"><span class="titik titik--belum"></span>Belum hadir <span class="jumlah" data-jumlah="belum">0</span></button>
+        </div>
+      </div>
+      <ul class="daftar-anggota" id="daftarAnggota" aria-live="polite">
+        <li class="anggota anggota--rangka" aria-hidden="true"></li>
+        <li class="anggota anggota--rangka" aria-hidden="true"></li>
+        <li class="anggota anggota--rangka" aria-hidden="true"></li>
+        <li class="anggota anggota--rangka" aria-hidden="true"></li>
+        <li class="anggota anggota--rangka" aria-hidden="true"></li>
+        <li class="anggota anggota--rangka" aria-hidden="true"></li>
+        <li class="anggota anggota--rangka" aria-hidden="true"></li>
+        <li class="anggota anggota--rangka" aria-hidden="true"></li>
+        <li class="anggota anggota--rangka" aria-hidden="true"></li>
+        <li class="anggota anggota--rangka" aria-hidden="true"></li>
+      </ul>
+      <p class="kosong" id="papanKosong" hidden></p>
+    </section>
+
+    <div class="bawah">
+      <section class="riwayat kaca" aria-labelledby="judulRiwayat">
+        <div class="kepala-panel">
+          <h2 id="judulRiwayat">Riwayat tap</h2>
+          <div class="cari">
+            <label class="sr-only" for="cariLog">Cari nama, NIM, atau UID</label>
+            <input class="pilih" id="cariLog" type="search" placeholder="Cari nama, NIM, atau UID" autocomplete="off">
+          </div>
+        </div>
+
+        <div class="baris-saring">
+          <div class="saring saring--kecil" role="group" aria-label="Jenis tap">
+            <button type="button" data-log="semua" aria-pressed="true">Semua</button>
+            <button type="button" data-log="masuk" aria-pressed="false">Masuk</button>
+            <button type="button" data-log="pulang" aria-pressed="false">Pulang</button>
+            <button type="button" data-log="masalah" aria-pressed="false">Perlu dicek</button>
+            <button type="button" data-log="offline" aria-pressed="false">Offline</button>
+          </div>
+          <label class="centang">
+            <input type="checkbox" id="semuaSiklus">
+            Semua siklus
+          </label>
+        </div>
+
+        <div class="tabel-wrap">
+          <table class="tabel">
+            <thead>
+              <tr>
+                <th scope="col">Waktu</th>
+                <th scope="col">Anggota</th>
+                <th scope="col">Keterangan</th>
+                <th scope="col">Sumber</th>
+                <th scope="col">UID</th>
+              </tr>
+            </thead>
+            <tbody id="isiLog"></tbody>
+          </table>
+        </div>
+        <p class="kosong" id="logKosong" hidden></p>
+        <button class="tombol tombol--sekunder tombol--kecil lebih" type="button" id="tombolLebih" hidden>Tampilkan lebih banyak</button>
+      </section>
+
+      <aside class="cek kaca" aria-labelledby="judulCek">
+        <h2 id="judulCek">Perlu dicek</h2>
+        <p class="cek-lead">Tap yang ditolak alat di siklus ini.</p>
+        <ul class="daftar-cek" id="daftarCek"></ul>
+        <p class="kosong" id="cekKosong" hidden>Tidak ada tap yang ditolak di siklus ini.</p>
+      </aside>
+    </div>
+  </main>
+
+  <script src="assets/js/config.js"></script>
+  <script src="assets/js/demo.js"></script>
+  <script src="assets/js/api.js"></script>
+  <script src="assets/js/dashboard.js"></script>
+</body>
+</html>

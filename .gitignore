@@ -1,0 +1,11 @@
+# Data rahasia firmware (WiFi dan URL Apps Script)
+firmware/presensi_rfid/secrets.h
+
+# Sistem / editor
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
+
+# Vercel
+.vercel/
