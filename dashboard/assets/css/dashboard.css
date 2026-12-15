@@ -616,3 +616,22 @@
 @media (prefers-reduced-motion: reduce) {
   .dialog[open] { animation: none; }
 }
+
+/* ---------- bilah atas di layar menengah ---------- */
+.bilah .tombol { flex: none; white-space: nowrap; }
+.bilah-akun { flex: none; }
+.diperbarui { min-width: 0; }
+
+@media (max-width: 1180px) and (min-width: 761px) {
+  /* nama disembunyikan, label peran tetap tampil (nama ada di tooltip) */
+  .nama-pengguna { display: none; }
+}
+
+@media (max-width: 1000px) and (min-width: 761px) {
+  /* teks "Diperbarui pukul ..." diganti titik live saja, jam ada di tooltip */
+  .diperbarui #diperbarui {
+    position: absolute; width: 1px; height: 1px; margin: -1px;
+    overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap;
+  }
+  .bilah .pilih { min-width: 0; }
+}

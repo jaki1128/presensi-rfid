@@ -89,7 +89,8 @@
   function tulisPeran() {
     el.peranPengguna.textContent = state.peran;
     el.peranPengguna.className = "peran" + (owner() ? " peran--owner" : "");
-    el.peranPengguna.title = owner() ? "Bisa melihat dan mereset presensi" : "Hanya bisa melihat";
+    el.peranPengguna.title = (sesi.nama || sesi.username || "") + ": " +
+      (owner() ? "bisa melihat dan mereset presensi" : "hanya bisa melihat");
     el.peranPengguna.hidden = false;
   }
   if (api.DEMO) el.bannerDemo.hidden = false;
@@ -225,6 +226,7 @@
     el.pilihSiklus.disabled = !siklusList.length;
 
     el.diperbarui.textContent = "Diperbarui pukul " + (data.diperbarui || "-");
+    el.tandaLive.title = "Data dimuat ulang otomatis. Diperbarui pukul " + (data.diperbarui || "-");
 
     const papan = state.siklus == null ? hitungPapan(data, -1) : hitungPapan(data, state.siklus);
     renderRingkas(papan, data);
